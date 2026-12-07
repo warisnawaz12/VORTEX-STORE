@@ -388,13 +388,18 @@
     }
 
     @media (max-width: 768px) {
+      .reveal-up,
+      .reveal-card {
+        opacity: 1 !important;
+        transform: none !important;
+      }
       .glass-card {
-        backdrop-filter: blur(6px);
-        -webkit-backdrop-filter: blur(6px);
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
+        background: rgba(12, 17, 31, 0.94);
       }
       .ambient-orb {
-        filter: blur(90px);
-        opacity: 0.65;
+        display: none;
       }
     }
 
@@ -2962,8 +2967,10 @@
         navAvatarDot.textContent = nm[0].toUpperCase();
         navAvatarDot.style.background = "var(--accent)";
       }
-      lucide.createIcons();
       try { localStorage.setItem("vortex_session", JSON.stringify(currentSession)); } catch (e) {}
+      if (typeof renderPanelCards === "function") renderPanelCards();
+      if (typeof productsView !== "undefined" && !productsView.classList.contains("hidden")) renderProductsView();
+      lucide.createIcons();
     }
 
     // Mobile Responsive Drawer Controls
