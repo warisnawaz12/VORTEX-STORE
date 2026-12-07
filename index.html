@@ -359,40 +359,43 @@
       opacity: 1;
     }
 
-    /* Enhanced Scroll Reveal System (Blur + Scale + Stagger) */
+    /* Butter-Smooth 60fps Scroll Reveal (No heavy blur filter lag on iOS/Android) */
     .reveal-up {
       opacity: 0;
-      transform: translateY(34px) scale(0.975);
-      filter: blur(6px);
-      transition: opacity 0.75s cubic-bezier(0.16, 1, 0.3, 1),
-                  transform 0.75s cubic-bezier(0.16, 1, 0.3, 1),
-                  filter 0.75s cubic-bezier(0.16, 1, 0.3, 1);
-      will-change: opacity, transform, filter;
+      transform: translateY(18px);
+      transition: opacity 0.38s cubic-bezier(0.22, 1, 0.36, 1),
+                  transform 0.38s cubic-bezier(0.22, 1, 0.36, 1);
     }
 
     .reveal-up.visible {
       opacity: 1;
-      transform: translateY(0) scale(1);
-      filter: blur(0);
+      transform: translateY(0);
     }
 
     .reveal-card {
       opacity: 0;
-      transform: translateY(28px) scale(0.96);
-      filter: blur(4px);
-      transition: opacity 0.65s cubic-bezier(0.16, 1, 0.3, 1),
-                  transform 0.65s cubic-bezier(0.16, 1, 0.3, 1),
-                  filter 0.65s cubic-bezier(0.16, 1, 0.3, 1),
-                  border-color 0.35s ease,
-                  box-shadow 0.35s ease,
-                  background 0.35s ease;
-      will-change: opacity, transform, filter;
+      transform: translateY(16px);
+      transition: opacity 0.35s cubic-bezier(0.22, 1, 0.36, 1),
+                  transform 0.35s cubic-bezier(0.22, 1, 0.36, 1),
+                  border-color 0.25s ease,
+                  box-shadow 0.25s ease,
+                  background 0.25s ease;
     }
 
     .reveal-card.visible {
       opacity: 1;
-      transform: translateY(0) scale(1);
-      filter: blur(0);
+      transform: translateY(0);
+    }
+
+    @media (max-width: 768px) {
+      .glass-card {
+        backdrop-filter: blur(6px);
+        -webkit-backdrop-filter: blur(6px);
+      }
+      .ambient-orb {
+        filter: blur(90px);
+        opacity: 0.65;
+      }
     }
 
     /* Infinite Game Marquee */
@@ -1833,16 +1836,16 @@
         </div>
         <div class="space-y-1.5">
           <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-300">Regular User Prices</div>
-          <div class="grid grid-cols-3 gap-2.5">
+          <div id="userPricesGrid" class="grid grid-cols-3 gap-2.5">
             <div>
-              <label class="block text-[11px] text-slate-400 mb-1">1 Day / Cert</label>
+              <label id="lblUserPrice1d" class="block text-[11px] text-slate-400 mb-1">1 Day</label>
               <input id="editPrice1d" type="text" placeholder="$3.99" class="w-full rounded-xl border border-white/15 bg-[#0b1020] px-3 py-2 text-xs text-white outline-none" required />
             </div>
-            <div>
+            <div id="wrapUserPrice7d">
               <label class="block text-[11px] text-slate-400 mb-1">7 Days</label>
               <input id="editPrice7d" type="text" placeholder="$12.99" class="w-full rounded-xl border border-white/15 bg-[#0b1020] px-3 py-2 text-xs text-white outline-none" required />
             </div>
-            <div>
+            <div id="wrapUserPrice30d">
               <label class="block text-[11px] text-slate-400 mb-1">30 Days</label>
               <input id="editPrice30d" type="text" placeholder="$29.99" class="w-full rounded-xl border border-white/15 bg-[#0b1020] px-3 py-2 text-xs text-white outline-none" required />
             </div>
@@ -1850,16 +1853,16 @@
         </div>
         <div class="space-y-1.5 pt-1">
           <div class="text-[11px] font-semibold uppercase tracking-wider text-amber-400">Reseller Prices (Verified Resellers Only)</div>
-          <div class="grid grid-cols-3 gap-2.5">
+          <div id="resPricesGrid" class="grid grid-cols-3 gap-2.5">
             <div>
-              <label class="block text-[11px] text-slate-400 mb-1">1 Day / Cert</label>
+              <label id="lblResPrice1d" class="block text-[11px] text-slate-400 mb-1">1 Day</label>
               <input id="editResPrice1d" type="text" placeholder="$2.49" class="w-full rounded-xl border border-amber-500/25 bg-[#0b1020] px-3 py-2 text-xs text-white outline-none" required />
             </div>
-            <div>
+            <div id="wrapResPrice7d">
               <label class="block text-[11px] text-slate-400 mb-1">7 Days</label>
               <input id="editResPrice7d" type="text" placeholder="$8.99" class="w-full rounded-xl border border-amber-500/25 bg-[#0b1020] px-3 py-2 text-xs text-white outline-none" required />
             </div>
-            <div>
+            <div id="wrapResPrice30d">
               <label class="block text-[11px] text-slate-400 mb-1">30 Days</label>
               <input id="editResPrice30d" type="text" placeholder="$19.99" class="w-full rounded-xl border border-amber-500/25 bg-[#0b1020] px-3 py-2 text-xs text-white outline-none" required />
             </div>
@@ -2060,14 +2063,14 @@
       const observer = new IntersectionObserver((entries) => {
         entries.forEach(entry => {
           if (entry.isIntersecting) {
-            const delay = parseInt(entry.target.dataset.delay || "0", 10);
+            const delay = Math.min(120, parseInt(entry.target.dataset.delay || "0", 10));
             setTimeout(() => {
               entry.target.classList.add("visible");
             }, delay);
             observer.unobserve(entry.target);
           }
         });
-      }, { threshold: 0.1, rootMargin: "0px 0px -30px 0px" });
+      }, { threshold: 0.01, rootMargin: "150px 0px 150px 0px" });
 
       document.querySelectorAll(".reveal-up, .reveal-card").forEach(el => {
         if (!el.classList.contains("visible")) {
@@ -2103,6 +2106,7 @@
       }
 
       grid.innerHTML = filtered.map((slot, idx) => buildProductCardHTML(slot, idx)).join("");
+      grid.querySelectorAll(".reveal-card").forEach(c => c.classList.add("visible"));
 
       lucide.createIcons();
       observeScrollElements();
@@ -2553,7 +2557,7 @@
         hangTightOverlay.classList.add("hidden");
         hangTightOverlay.classList.remove("flex");
         if (callback) callback();
-      }, 650);
+      }, 260);
     }
 
     const verifyOtpCard = document.getElementById("verifyOtpCard");
@@ -3781,6 +3785,19 @@
       const id = parseInt(editSlotSelect.value || "0", 10);
       const slot = panelSlots.find(s => s.id === id) || panelSlots[0];
       if (!slot) return;
+      const isCert = slot.category === "certs";
+      document.getElementById("userPricesGrid").className = isCert ? "grid grid-cols-1 gap-2.5" : "grid grid-cols-3 gap-2.5";
+      document.getElementById("resPricesGrid").className = isCert ? "grid grid-cols-1 gap-2.5" : "grid grid-cols-3 gap-2.5";
+      document.getElementById("lblUserPrice1d").textContent = isCert ? "30 Days Warranty" : "1 Day";
+      document.getElementById("lblResPrice1d").textContent = isCert ? "30 Days Warranty" : "1 Day";
+      document.getElementById("wrapUserPrice7d").classList.toggle("hidden", isCert);
+      document.getElementById("wrapUserPrice30d").classList.toggle("hidden", isCert);
+      document.getElementById("wrapResPrice7d").classList.toggle("hidden", isCert);
+      document.getElementById("wrapResPrice30d").classList.toggle("hidden", isCert);
+      editPrice7d.required = !isCert;
+      editPrice30d.required = !isCert;
+      editResPrice7d.required = !isCert;
+      editResPrice30d.required = !isCert;
       editTitleInput.value = slot.title;
       editPrice1d.value = (slot.prices && (slot.prices["1 Day"] || slot.prices["30 Days Warranty"])) || slot.price;
       editPrice7d.value = (slot.prices && slot.prices["7 Days"]) || slot.price;
@@ -4332,7 +4349,8 @@
     let width = (canvas.width = window.innerWidth);
     let height = (canvas.height = window.innerHeight);
 
-    const particles = Array.from({ length: 90 }, () => ({
+    const particleCount = window.innerWidth < 768 ? 35 : 80;
+    const particles = Array.from({ length: particleCount }, () => ({
       x: Math.random() * width,
       y: Math.random() * height,
       r: Math.random() * 1.8 + 0.5,
