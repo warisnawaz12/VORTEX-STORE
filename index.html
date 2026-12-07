@@ -65,10 +65,13 @@
     html, body {
       margin: 0;
       padding: 0;
+      width: 100%;
+      max-width: 100%;
       background-color: var(--bg-base);
       color: #f8fafc;
       font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
       overflow-x: hidden;
+      -webkit-text-size-adjust: 100%;
       -webkit-font-smoothing: antialiased;
       -moz-osx-font-smoothing: grayscale;
     }
@@ -682,12 +685,12 @@
   <div class="ambient-orb orb-3"></div>
 
   <!-- Navbar -->
-  <header class="sticky top-0 z-40 border-b border-white/10 bg-[#04060d]/80 backdrop-blur-xl">
-    <div class="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-3.5 sm:px-6 lg:px-8">
+  <header class="sticky top-0 z-40 w-full max-w-full overflow-x-clip border-b border-white/10 bg-[#04060d]/85 backdrop-blur-xl">
+    <div class="mx-auto flex max-w-7xl items-center justify-between gap-2 sm:gap-4 px-3 py-3 sm:px-6 sm:py-3.5 lg:px-8">
       <!-- Brand: Vortex Logo + Clean VORTEX STORE Text -->
-      <a href="#hero" id="brandHomeLink" class="group flex items-center gap-3 shrink-0 focus:outline-none">
-        <div class="relative flex h-10 w-10 items-center justify-center rounded-xl border border-white/15 bg-white/[0.04] shadow-lg transition-transform duration-300 group-hover:scale-105" style="box-shadow: 0 0 22px -4px rgba(var(--accent-rgb), 0.55);">
-          <svg class="h-7 w-7 transition-transform duration-300 group-hover:scale-110" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <a href="#hero" id="brandHomeLink" class="group flex items-center gap-2 sm:gap-3 shrink-0 focus:outline-none min-w-0">
+        <div class="relative flex h-8 w-8 sm:h-10 sm:w-10 items-center justify-center rounded-xl border border-white/15 bg-white/[0.04] shadow-lg transition-transform duration-300 group-hover:scale-105" style="box-shadow: 0 0 22px -4px rgba(var(--accent-rgb), 0.55);">
+          <svg class="h-5 w-5 sm:h-7 sm:w-7 transition-transform duration-300 group-hover:scale-110" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
             <defs>
               <linearGradient id="sharpVGrad1" x1="6" y1="8" x2="26" y2="42" gradientUnits="userSpaceOnUse">
                 <stop offset="0%" stop-color="#ffffff"/>
@@ -707,7 +710,7 @@
             <polygon points="18.5,9 24,22 29.5,9 25.5,9 24,13.5 22.5,9" fill="#ffffff" opacity="0.92"/>
           </svg>
         </div>
-        <span class="font-display text-lg sm:text-xl font-extrabold tracking-wider text-white">
+        <span class="font-display text-[15px] sm:text-xl font-extrabold tracking-wide sm:tracking-wider text-white whitespace-nowrap">
           VORTEX <span class="text-accent">STORE</span>
         </span>
       </a>
@@ -737,7 +740,7 @@
         </a>
       </nav>
 
-      <div class="flex items-center gap-2 sm:gap-2.5">
+      <div class="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
         <button id="refreshBtn" type="button" class="hidden sm:inline-flex btn-premium btn-glass px-3 py-2 text-xs sm:text-sm" title="Refresh Store">
           <i id="refreshIcon" data-lucide="refresh-cw" class="h-3.5 w-3.5 text-accent"></i>
           <span class="hidden sm:inline">Refresh</span>
@@ -746,27 +749,28 @@
           <span class="h-3.5 w-3.5 rounded-full border border-white/40" style="background: var(--accent);"></span>
           <span class="hidden md:inline">Theme</span>
         </a>
-        <button id="openOwnerModalBtn" type="button" class="hidden btn-premium btn-primary-glow px-3.5 py-2 text-xs whitespace-nowrap shrink-0">
-          <i data-lucide="sliders" class="h-4 w-4"></i>
-          <span>Owner Studio</span>
+        <button id="openOwnerModalBtn" type="button" class="hidden btn-premium btn-primary-glow px-2.5 py-1.5 sm:px-3.5 sm:py-2 text-[11px] sm:text-xs whitespace-nowrap shrink-0">
+          <i data-lucide="sliders" class="h-3.5 w-3.5"></i>
+          <span class="hidden sm:inline">Owner Studio</span>
+          <span class="sm:hidden">Studio</span>
         </button>
-        <button id="navRegisterBtn" type="button" class="btn-premium btn-glass px-3.5 py-2 text-xs sm:text-sm">
-          <i data-lucide="user-plus" class="h-3.5 w-3.5"></i>
+        <button id="navRegisterBtn" type="button" class="hidden sm:inline-flex btn-premium btn-glass px-3.5 py-2 text-xs sm:text-sm whitespace-nowrap">
+          <i data-lucide="user-plus" class="hidden sm:inline h-3.5 w-3.5"></i>
           <span>Register</span>
         </button>
-        <button id="navLoginBtn" type="button" class="btn-premium btn-primary-glow px-4 py-2 text-xs sm:text-sm">
-          <i data-lucide="log-in" class="h-3.5 w-3.5"></i>
+        <button id="navLoginBtn" type="button" class="btn-premium btn-primary-glow px-3 py-1.5 sm:px-4 sm:py-2 text-[11px] sm:text-sm whitespace-nowrap">
+          <i data-lucide="log-in" class="hidden sm:inline h-3.5 w-3.5"></i>
           <span>Login</span>
         </button>
-        <button id="navBalanceBtn" type="button" class="hidden btn-premium btn-glass px-3 py-1.5 text-xs font-bold text-emerald-400" title="Add Balance">
-          <i data-lucide="wallet" class="h-3.5 w-3.5"></i>
+        <button id="navBalanceBtn" type="button" class="hidden btn-premium btn-glass px-2 sm:px-3 py-1.5 text-[11px] sm:text-xs font-bold text-emerald-400 whitespace-nowrap" title="Add Balance">
+          <i data-lucide="wallet" class="h-3 w-3 sm:h-3.5 sm:w-3.5"></i>
           <span id="navBalanceText">$0.00</span>
         </button>
         <div id="userMenuWrapper" class="hidden relative">
-          <button id="userMenuTrigger" type="button" class="btn-premium btn-glass px-3 py-1.5 text-xs font-semibold text-white">
-            <span id="navAvatarDot" class="flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-bold text-white" style="background: var(--accent);">V</span>
-            <span id="authBtnLabel" class="max-w-[90px] truncate">Account</span>
-            <i data-lucide="chevron-down" class="h-3.5 w-3.5 text-slate-400"></i>
+          <button id="userMenuTrigger" type="button" class="btn-premium btn-glass px-2 sm:px-3 py-1.5 text-[11px] sm:text-xs font-semibold text-white whitespace-nowrap">
+            <span id="navAvatarDot" class="flex h-4 w-4 sm:h-5 sm:w-5 items-center justify-center rounded-full text-[9px] sm:text-[10px] font-bold text-white" style="background: var(--accent);">V</span>
+            <span id="authBtnLabel" class="max-w-[68px] sm:max-w-[110px] truncate">Account</span>
+            <i data-lucide="chevron-down" class="h-3 w-3 sm:h-3.5 sm:w-3.5 text-slate-400"></i>
           </button>
           <div id="userDropdownMenu" class="hidden absolute right-0 mt-2 w-48 rounded-2xl border border-white/15 bg-[#0b1020]/95 p-1.5 shadow-2xl backdrop-blur-xl z-50">
             <button type="button" id="menuMyProfileBtn" class="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-medium text-slate-200 hover:bg-white/10 hover:text-white transition">
@@ -804,7 +808,11 @@
         <button type="button" id="mobRefreshBtn" class="btn-premium btn-glass py-2.5 text-xs">Refresh</button>
         <a href="#theme-studio" class="mob-nav-link btn-premium btn-glass py-2.5 text-xs">Theme Color</a>
       </div>
-      <a href="https://t.me/Vortex_Supreme" target="_blank" rel="noopener noreferrer" class="mob-nav-link w-full btn-premium btn-primary-glow py-2.5 text-xs">
+      <div class="grid grid-cols-2 gap-2" id="mobAuthRow">
+        <button type="button" id="mobRegisterBtn" class="btn-premium btn-glass py-2.5 text-xs">Create Account</button>
+        <button type="button" id="mobLoginBtn" class="btn-premium btn-primary-glow py-2.5 text-xs">Sign In</button>
+      </div>
+      <a href="https://t.me/Vortex_Supreme" target="_blank" rel="noopener noreferrer" class="mob-nav-link w-full btn-premium btn-glass py-2.5 text-xs border-[#29B6F6]/35">
         <span>Telegram Support (@Vortex_Supreme)</span>
       </a>
     </div>
@@ -2918,7 +2926,14 @@
       const isOwner = currentSession.role === "owner";
       const loggedIn = isOwner || currentSession.role === "user" || currentSession.role === "dealer";
       navRegisterBtn.classList.toggle("hidden", loggedIn);
+      if (!loggedIn) {
+        navRegisterBtn.classList.add("hidden", "sm:inline-flex");
+      } else {
+        navRegisterBtn.classList.remove("sm:inline-flex");
+      }
       navLoginBtn.classList.toggle("hidden", loggedIn);
+      const mobAuthRow = document.getElementById("mobAuthRow");
+      if (mobAuthRow) mobAuthRow.classList.toggle("hidden", loggedIn);
       navBalanceBtn.classList.toggle("hidden", !loggedIn || isOwner);
       userMenuWrapper.classList.toggle("hidden", !loggedIn);
       openOwnerModalBtn.classList.toggle("hidden", !isOwner);
@@ -2977,6 +2992,14 @@
     const mobileDrawer = document.getElementById("mobileDrawer");
     document.getElementById("mobileMenuBtn").addEventListener("click", () => {
       mobileDrawer.classList.toggle("hidden");
+    });
+    document.getElementById("mobRegisterBtn").addEventListener("click", () => {
+      mobileDrawer.classList.add("hidden");
+      showAuthScreen("register");
+    });
+    document.getElementById("mobLoginBtn").addEventListener("click", () => {
+      mobileDrawer.classList.add("hidden");
+      showAuthScreen("login");
     });
     document.getElementById("mobProductsBtn").addEventListener("click", () => {
       mobileDrawer.classList.add("hidden");
