@@ -137,8 +137,8 @@ begin
   select * into v_catalog from public.store_catalog where id = 1 for update;
   if not found or jsonb_typeof(v_catalog.items) <> 'array' then raise exception 'Store inventory is unavailable'; end if;
   v_items := v_catalog.items;
-  select item into v_slot from jsonb_array_elements(v_items) item
-   where item->>'id' = p_product_id::text limit 1;
+  select x.item into v_slot from jsonb_array_elements(v_items) as x(item)
+   where x.item->>'id' = p_product_id::text limit 1;
   if v_slot is null then raise exception 'Product is unavailable'; end if;
   v_title := v_slot->>'title';
   v_category := coalesce(v_slot->>'category','games');
@@ -147,10 +147,10 @@ begin
     v_pool_key := 'iOS::Certificate';
     v_meta := v_title || ' • iOS • 30 Days Warranty';
   else
-    if coalesce(v_slot->'platforms','[]'::jsonb) ? p_platform is false then raise exception 'Platform unavailable'; end if;
+    if (coalesce(v_slot->'platforms','[]'::jsonb) ? p_platform) is false then raise exception 'Platform unavailable'; end if;
     if not exists (
-      select 1 from jsonb_array_elements(coalesce(v_slot->'panels','[]'::jsonb)) p
-      where coalesce(p->>'platform','iOS') = p_platform and p->>'name' = p_panel_name
+      select 1 from jsonb_array_elements(coalesce(v_slot->'panels','[]'::jsonb)) as p(panel)
+      where coalesce(p.panel->>'platform','iOS') = p_platform and p.panel->>'name' = p_panel_name
     ) then raise exception 'Panel unavailable'; end if;
     v_pool_key := p_platform || '::' || p_panel_name;
     v_meta := v_title || ' • ' || p_platform || ' • ' || p_panel_name || ' • ' || p_duration;
