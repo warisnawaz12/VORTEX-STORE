@@ -42,7 +42,7 @@ create policy "Customers can read own orders" on public.store_orders
 for select to authenticated using (auth.uid() = customer_user_id);
 create policy "Owner can read all orders" on public.store_orders
 for select to authenticated using (public.is_vortex_owner());
-revoke all on public.store_orders from anon, authenticated;
+revoke all on public.store_orders from public, anon, authenticated;
 grant select on public.store_orders to authenticated;
 
 -- Keep profile data private and make wallet/role fields server-managed.
