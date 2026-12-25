@@ -3924,7 +3924,7 @@
       }
       list.innerHTML = `<div class="text-xs text-slate-400 p-4 text-center">Loading users...</div>`;
       try {
-        const { data, error } = await sb.from("profiles").select("id, username, email, role, dealer_requested, bio").order("created_at", { ascending: false });
+        const { data, error } = await sb.from("profiles").select("id, username, email, role, dealer_requested, bio, telegram_username").order("created_at", { ascending: false });
         if (error) {
           list.innerHTML = `<div class="text-xs text-red-400 p-4 text-center">Database error: ${error.message}</div>`;
           return;
@@ -3948,7 +3948,7 @@
                   <span class="font-display text-sm font-bold text-white truncate">${u.username || u.email}</span>
                   ${statusTag}
                 </div>
-                <div class="text-[11px] text-slate-400 truncate">${u.email} ${u.bio ? '• ' + u.bio : ''}</div>
+                <div class="text-[11px] text-slate-400 truncate">${u.email} ${u.telegram_username ? '• Telegram: ' + u.telegram_username : ''} ${u.bio ? '• Wallet: ' + u.bio : ''}</div>
               </div>
               <button type="button" data-res-uid="${u.id}" data-res-next="${isRes ? 'member' : 'dealer'}" class="toggle-reseller-btn btn-premium ${isRes ? 'btn-glass text-red-400' : 'btn-primary-glow'} px-3 py-1.5 text-[11px] shrink-0">
                 ${isRes ? 'Revoke' : 'Approve'}
