@@ -48,7 +48,7 @@ Deno.serve(async (req) => {
     const submitted = typeof body.token === "string" ? body.token : "";
     const ip = req.headers.get("cf-connecting-ip") ??
       req.headers.get("x-real-ip") ??
-      req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ??
+      req.headers.get("x-forwarded-for")?.split(",").map((part) => part.trim()).filter(Boolean).at(-1) ??
       "unknown";
 
     const digest = async (value: string) => {
