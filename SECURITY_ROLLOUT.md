@@ -24,18 +24,13 @@ The branch also moves purchases to a trusted database RPC and restricts client u
 - Purchase RPC writes `store_orders` and atomically debits wallet/consumes inventory.
 - Owner Studio sales history reads the ledger; owner authorization requires the Supabase Auth app_metadata claim `vortex_role=owner`.
 
-## Configure the secure Owner account
-1. Create the owner's account through the normal VORTEX STORE sign-up flow so it exists in Supabase Auth.
-2. In Supabase SQL Editor, replace `OWNER_EMAIL_HERE` with that exact email and run this once:
-   ```sql
-   update auth.users
-   set raw_app_meta_data = coalesce(raw_app_meta_data, '{}'::jsonb)
-     || '{"vortex_role":"owner"}'::jsonb
-   where email = 'OWNER_EMAIL_HERE';
-   ```
-3. Sign out and sign back in to refresh the JWT. The account should then be recognized as Owner by the server.
-4. Never put the service-role key in website code, GitHub, or chat. Keep it only in Supabase-managed Edge Function secrets.
+## Owner authorization blocker — token-only Owner Studio
 
-The Owner Studio's legacy passcode is only a visual gate; server-side catalog edits, reseller approvals, and the all-sales ledger require this Supabase Auth owner claim.
+- The existing Owner Studio entry remains the five-click logo gate plus the user's token prompt.
+- That browser-side SHA-256 comparison is only a visual gate; it is not server authorization. The hash in the public website source is also not a secret.
+- The backend currently requires a trusted Supabase Auth JWT with `app_metadata.vortex_role = "owner"`. The existing token-only UI does not create that claim, so owner catalog writes, reseller approvals, and the all-sales ledger will be rejected.
+- Do not deploy the migrations/functions as a completed production rollout until this mismatch is resolved.
+- To preserve the token-only experience securely, rotate the current Owner token and configure its new verifier as a Supabase Edge Function secret. Then route owner-only catalog, reseller, and sales-ledger actions through server-side token verification. Never put the new token or verifier secret in website source, GitHub, or chat.
+- No owner email/password login should be added unless the site owner explicitly changes that requirement.
 
 Purchase requests also carry a per-selection idempotency UUID, so a network retry returns the already-created order instead of consuming a second key.
