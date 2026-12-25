@@ -4005,7 +4005,7 @@
         const esc = value => String(value ?? "").replace(/[&<>"\']/g, ch => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", "\"":"&quot;", "\'":"&#39;" }[ch]));
         list.innerHTML = rows.map(row => {
           const reseller = row.buyer_role === "reseller";
-          const tag = reseller ? '<span class="rounded-full border border-amber-400/30 bg-amber-500/10 px-2 py-1 text-[9px] font-bold text-amber-300">RESELLER SALE</span>' : '<span class="rounded-full border border-sky-400/30 bg-sky-500/10 px-2 py-1 text-[9px] font-bold text-sky-300">CUSTOMER SALE</span>';
+          const tag = reseller ? '<span class="rounded-full border border-amber-400/30 bg-amber-500/10 px-2 py-1 text-[9px] font-bold text-amber-300 animate-pulse">RESELLER SALE</span>' : '<span class="rounded-full border border-sky-400/30 bg-sky-500/10 px-2 py-1 text-[9px] font-bold text-sky-300">CUSTOMER SALE</span>';
           return '<article class="step-animate rounded-2xl border border-white/10 bg-black/35 p-3.5 space-y-2"><div class="flex items-center justify-between gap-2"><div class="min-w-0"><div class="truncate text-xs font-bold text-white">' + esc(row.buyer_username) + '</div><div class="truncate text-[10px] text-slate-500">' + esc(row.buyer_email) + '</div></div>' + tag + '</div><div class="flex items-center justify-between gap-2"><div class="min-w-0"><div class="truncate text-xs font-semibold text-white">' + esc(row.product_title) + '</div><div class="text-[10px] text-slate-400">' + esc(row.product_meta) + '</div></div><div class="shrink-0 text-right"><div class="text-sm font-extrabold text-emerald-300">
     document.getElementById("studioTabResellers").addEventListener("click", loadResellersList);
 
