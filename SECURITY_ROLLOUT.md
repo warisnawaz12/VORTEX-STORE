@@ -11,11 +11,11 @@ This branch adds a server-side deposit verifier and an atomic database credit fu
 2. Run the SQL migration in Supabase SQL Editor.
 3. Deploy the Edge Function named `verify-deposit`.
 4. Confirm the function has the project-managed secrets `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY`. Never put the service-role key in browser code or share it in chat.
-5. Update the website to call `verify-deposit` and stop inserting into `deposits` or changing `profiles.balance` from the browser.
+5. The branch already routes the deposit form through `verify-deposit` and removes browser-side deposit inserts and balance crediting.
 6. Test with testnet transactions before accepting real deposits.
 
-## Important scope note
-The current storefront also writes profile balance from the browser during purchases. That must be moved to a trusted purchase/debit workflow before the profiles balance column can safely be made non-writable by users. This migration therefore hardens deposit recording and atomic crediting, but deliberately does not pretend the entire wallet/purchase system is finished.
+## Scope note
+The branch also moves purchases to a trusted database RPC and restricts client updates to profile bio only. Do not enable production until both migrations and both Edge Functions are deployed and the Owner Auth claim is configured.
 
 
 ## Sales and purchase security
