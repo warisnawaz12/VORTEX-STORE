@@ -36,20 +36,28 @@ Deno.serve(async (req) => {
     }
 
     const contentLength = Number(req.headers.get("content-length") ?? "0");
-    if (contentLength > 2048) return reply(413, { error: "Request too large." });
+    if (Number.isFinite(contentLength) && contentLength > 2048) {
+      return reply(413, { error: "Request too large." });
+    }
 
     let body: Record<string, unknown> = {};
     try {
-      const parsed = await req.json();
+      const rawBody = await req.text();
+      if (new TextEncoder().encode(rawBody).byteLength > 2048) {
+        return reply(413, { error: "Request too large." });
+      }
+      const parsed = JSON.parse(rawBody);
       if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) body = parsed;
     } catch {
       return reply(400, { error: "Invalid request." });
     }
     const submitted = typeof body.token === "string" ? body.token : "";
-    const ip = req.headers.get("cf-connecting-ip") ??
+    const ip = (
+      req.headers.get("cf-connecting-ip") ??
       req.headers.get("x-real-ip") ??
       req.headers.get("x-forwarded-for")?.split(",").map((part) => part.trim()).filter(Boolean).at(-1) ??
-      "unknown";
+      "unknown"
+    ).slice(0, 128);
 
     const digest = async (value: string) => {
       const bytes = new TextEncoder().encode(value);
