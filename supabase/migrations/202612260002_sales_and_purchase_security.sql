@@ -57,7 +57,7 @@ create policy "Insert own profile" on public.profiles
 for insert to authenticated with check (auth.uid() = id);
 revoke all on public.profiles from public, anon, authenticated;
 grant select on public.profiles to authenticated;
-grant insert (id, username, email, dealer_requested, referral_code, bio) on public.profiles to authenticated;
+grant insert (id, username, email, referral_code, bio) on public.profiles to authenticated;
 grant update (bio) on public.profiles to authenticated;
 
 alter table public.profiles alter column role set default 'member';
