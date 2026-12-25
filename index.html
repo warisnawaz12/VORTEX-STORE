@@ -3993,7 +3993,7 @@
         const total = rows.reduce((sum, row) => sum + Number(row.amount || 0), 0);
         const resellerCount = rows.filter(row => row.buyer_role === "reseller").length;
         const customerCount = rows.length - resellerCount;
-        stats.innerHTML = [["TOTAL SALES", "$" + total.toFixed(2)], ["CUSTOMERS", String(customerCount)], ["RESELLERS", String(resellerCount)]].map(item => '<div class="rounded-xl border border-white/10 bg-black/30 p-2.5"><div class="text-[9px] tracking-wider text-slate-500">' + item[0] + '</div><div class="mt-1 text-sm font-bold text-white">' + item[1] + '</div></div>').join("");
+        stats.innerHTML = [["LOADED SALES", "$" + total.toFixed(2)], ["CUSTOMERS", String(customerCount)], ["RESELLERS", String(resellerCount)]].map(item => '<div class="rounded-xl border border-white/10 bg-black/30 p-2.5"><div class="text-[9px] tracking-wider text-slate-500">' + item[0] + '</div><div class="mt-1 text-sm font-bold text-white">' + item[1] + '</div></div>').join("");
         if (!rows.length) { list.innerHTML = '<div class="rounded-xl border border-white/10 bg-black/30 p-7 text-center text-xs text-slate-400">No sales yet. Every successful order will appear here automatically.</div>'; return; }
         const esc = value => String(value ?? "").replace(/[&<>"\']/g, ch => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", "\"":"&quot;", "\'":"&#39;" }[ch]));
         list.innerHTML = rows.map(row => {
