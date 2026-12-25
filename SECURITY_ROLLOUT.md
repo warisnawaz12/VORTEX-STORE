@@ -11,14 +11,14 @@ This branch hardens deposits, purchases, reseller administration, catalog writes
 - `supabase/functions/owner-auth/index.ts`
 
 ## Required rollout — do not skip steps
-1. Back up the Supabase project.
+1. Create a recoverable Supabase project backup and keep the downloaded export safely outside the project. The owner has confirmed this backup is complete.
 2. In Supabase SQL Editor, apply migrations `202612260001_deposit_hardening.sql`, `202612260002_sales_and_purchase_security.sql`, then `202612260003_owner_auth_rate_limit.sql`.
 3. Confirm both migrations completed and verify the resulting policies, grants, and RPC functions.
 4. In Supabase Dashboard → Edge Functions → Secrets, set `VORTEX_OWNER_TOKEN` to a newly rotated, randomly generated secret of at least 32 characters. Do not reuse the old Owner token: its former browser-side hash was public. Never put the new token in website source, GitHub, or chat.
 5. Deploy `owner-auth` with JWT verification disabled at the platform layer (`verify_jwt=false`); the function performs its own token check and calls the database-backed throttle (8 attempts per IP and 20 per token fingerprint per 15-minute window). Keep JWT verification enabled for `verify-deposit` and `owner-catalog`.
 6. Deploy `owner-catalog` and `verify-deposit`.
 7. Deploy the matching website frontend only after the database migrations and Edge Functions are ready.
-8. Test the Owner token flow, catalog save, reseller approval/revocation, sales ledger, duplicate TXID rejection, wrong-network TXIDs, and successful test transactions before accepting real deposits.
+8. Enable leaked-password protection in Authentication → Settings if the Supabase plan supports it (the current project advisor reports this setting disabled; Supabase documents it as Pro plan and above).\n9. Run the Owner token flow, catalog save, reseller approval/revocation, sales ledger, user signup/profile edits, purchases, idempotent retries, concurrent stock attempts, successful deposits, and duplicate/wrong-chain TXID tests before accepting real deposits. A code review or Preview build is not a substitute for these functional tests.
 
 ## Deposit protection
 - The deposit form calls `verify-deposit`; no browser-side deposit insert or balance credit is allowed.
@@ -43,4 +43,4 @@ This branch hardens deposits, purchases, reseller administration, catalog writes
 ## Current rollout status
 - Code changes are on `security/deposit-hardening` and must remain unmerged until reviewed and tested.
 - Production database migrations, Edge Functions, and the live website have not been deployed by this rollout.
-- Do not merge or deploy until the Owner secret is configured privately and the end-to-end tests pass.
+- The owner has confirmed the backup is complete. The Owner secret is present in Supabase Edge Function Secrets, but it must be rotated to a new random value before the new Owner endpoint is deployed because the previous token hash was exposed in browser code.\n- The latest branch commits have not had a fresh Preview build verified, and the end-to-end tests have not been run. Do not merge or deploy until a fresh Preview build passes and the end-to-end tests pass.
