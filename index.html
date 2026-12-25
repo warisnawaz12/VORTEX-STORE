@@ -2406,8 +2406,12 @@
         closePanelSelector(); showAuthScreen("login"); showToast("Please sign in to purchase securely."); return;
       }
       const slot = selState.slot;
-      const requestId = selState.purchaseRequestId || crypto.randomUUID();
-      selState.purchaseRequestId = requestId;
+      const requestSignature = JSON.stringify({ id: slot.id, platform: slot.category === "certs" ? "iOS" : selState.platform, panel: slot.category === "certs" ? "Certificate" : selState.panel, duration: slot.category === "certs" ? "30 Days Warranty" : selState.duration });
+      if (selState.purchaseRequestSignature !== requestSignature) {
+        selState.purchaseRequestId = crypto.randomUUID();
+        selState.purchaseRequestSignature = requestSignature;
+      }
+      const requestId = selState.purchaseRequestId;
       const args = {
         p_request_id: requestId,
         p_product_id: slot.id,
@@ -2426,6 +2430,7 @@
             try { localStorage.setItem("vortex_store_slots_v8", JSON.stringify(panelSlots)); } catch (storageError) {}
           }
           selState.purchaseRequestId = null;
+          selState.purchaseRequestSignature = null;
           userWallet.balance = Number(data.newBalance || 0);
           userWallet.purchases = Array.isArray(data.purchases) ? data.purchases : (userWallet.purchases || []);
           try { localStorage.setItem("vortex_wallet", JSON.stringify(userWallet)); } catch (storageError) {}
