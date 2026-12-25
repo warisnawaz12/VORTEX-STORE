@@ -16,3 +16,10 @@ This branch adds a server-side deposit verifier and an atomic database credit fu
 
 ## Important scope note
 The current storefront also writes profile balance from the browser during purchases. That must be moved to a trusted purchase/debit workflow before the profiles balance column can safely be made non-writable by users. This migration therefore hardens deposit recording and atomic crediting, but deliberately does not pretend the entire wallet/purchase system is finished.
+
+
+## Sales and purchase security
+- Apply `supabase/migrations/202612260002_sales_and_purchase_security.sql` after the deposit migration.
+- Deploy `supabase/functions/owner-catalog`.
+- Purchase RPC writes `store_orders` and atomically debits wallet/consumes inventory.
+- Owner Studio sales history reads the ledger; owner authorization requires the Supabase Auth app_metadata claim `vortex_role=owner`.
