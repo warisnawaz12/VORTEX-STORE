@@ -37,3 +37,5 @@ The current storefront also writes profile balance from the browser during purch
 4. Never put the service-role key in website code, GitHub, or chat. Keep it only in Supabase-managed Edge Function secrets.
 
 The Owner Studio's legacy passcode is only a visual gate; server-side catalog edits, reseller approvals, and the all-sales ledger require this Supabase Auth owner claim.
+
+Purchase requests also carry a per-selection idempotency UUID, so a network retry returns the already-created order instead of consuming a second key.
