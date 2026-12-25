@@ -1770,7 +1770,7 @@
           <div class="flex items-center gap-2"><i data-lucide="chart-no-axes-combined" class="h-5 w-5 text-amber-300"></i><div><div class="text-sm font-bold text-white">Store Sales Ledger</div><div class="text-[11px] text-slate-400">Every fulfilled key sale • customer & reseller tracking</div></div></div>
           <div id="salesLedgerStats" class="mt-3 grid grid-cols-3 gap-2"></div>
         </div>
-        <div class="flex items-center justify-between gap-2"><div class="text-xs font-semibold text-white">Recent Orders</div><button type="button" id="refreshSalesLedgerBtn" class="btn-premium btn-glass px-3 py-1.5 text-[11px]">Refresh</button></div>
+        <div class="flex items-center justify-between gap-2"><div class="text-xs font-semibold text-white">Recent Orders</div><div class="flex gap-2"><button type="button" id="loadOlderSalesBtn" class="hidden btn-premium btn-glass px-3 py-1.5 text-[11px]">Load older</button><button type="button" id="refreshSalesLedgerBtn" class="btn-premium btn-glass px-3 py-1.5 text-[11px]">Refresh</button></div></div>
         <div id="salesLedgerList" class="space-y-2"><div class="rounded-xl border border-white/10 bg-black/30 p-5 text-center text-xs text-slate-400">Open Sales Ledger to load secure order records.</div></div>
       </div>
       <!-- Tab 0: Real Key Inventory Manager -->
@@ -3978,18 +3978,25 @@
         list.innerHTML = `<div class="text-xs text-red-400 p-4 text-center">Failed to load users.</div>`;
       }
     }
-    async function loadOwnerSalesLedger() {
+    let ownerSalesOffset = 0;
+    let ownerSalesRows = [];
+    async function loadOwnerSalesLedger(loadMore = false) {
       const list = document.getElementById("salesLedgerList");
       const stats = document.getElementById("salesLedgerStats");
       if (!sb || !currentSession.uid) {
         list.innerHTML = '<div class="rounded-xl border border-amber-400/20 bg-amber-500/5 p-5 text-center text-xs text-amber-200">Sign in with the Supabase Owner account to view protected sales records.</div>';
         return;
       }
+      if (!loadMore) { ownerSalesOffset = 0; ownerSalesRows = []; }
       list.innerHTML = '<div class="rounded-xl border border-white/10 bg-black/30 p-5 text-center text-xs text-slate-400">Loading secure sales ledger...</div>';
       try {
-        const { data, error } = await sb.from("store_orders").select("id,buyer_username,buyer_email,buyer_role,product_title,product_meta,amount,status,created_at,delivered_key").order("created_at", { ascending: false }).limit(200);
+        const { data, error } = await sb.from("store_orders").select("id,buyer_username,buyer_email,buyer_role,product_title,product_meta,amount,status,created_at,delivered_key").order("created_at", { ascending: false }).range(ownerSalesOffset, ownerSalesOffset + 199);
         if (error) throw error;
-        const rows = data || [];
+        const pageRows = data || [];
+        ownerSalesRows = ownerSalesRows.concat(pageRows);
+        ownerSalesOffset += pageRows.length;
+        const rows = ownerSalesRows;
+        document.getElementById("loadOlderSalesBtn").classList.toggle("hidden", pageRows.length < 200);
         const total = rows.reduce((sum, row) => sum + Number(row.amount || 0), 0);
         const resellerCount = rows.filter(row => row.buyer_role === "reseller").length;
         const customerCount = rows.length - resellerCount;
@@ -4375,6 +4382,7 @@
     }
     document.getElementById("studioTabSales").addEventListener("click", loadOwnerSalesLedger);
     document.getElementById("refreshSalesLedgerBtn").addEventListener("click", loadOwnerSalesLedger);
+    document.getElementById("loadOlderSalesBtn").addEventListener("click", () => loadOwnerSalesLedger(true));
 
     document.getElementById("refreshResellersBtn").addEventListener("click", loadResellersList);
     document.getElementById("studioTabResellers").addEventListener("click", loadResellersList);
