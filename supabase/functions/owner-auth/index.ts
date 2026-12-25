@@ -35,15 +35,48 @@ Deno.serve(async (req) => {
       return reply(503, { error: "Owner verification is not configured securely." });
     }
 
-    const body = await req.json();
-    const submitted = typeof body?.token === "string" ? body.token : "";
-    if (submitted.length < 32 || submitted.length > 256 || !constantTimeEqual(submitted, ownerToken)) {
-      return reply(401, { error: "Access denied." });
+    const contentLength = Number(req.headers.get("content-length") ?? "0");
+    if (contentLength > 2048) return reply(413, { error: "Request too large." });
+
+    let body: Record<string, unknown> = {};
+    try {
+      const parsed = await req.json();
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) body = parsed;
+    } catch {
+      return reply(400, { error: "Invalid request." });
     }
+    const submitted = typeof body.token === "string" ? body.token : "";
+    const ip = req.headers.get("cf-connecting-ip") ??
+      req.headers.get("x-real-ip") ??
+      req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ??
+      "unknown";
+
+    const digest = async (value: string) => {
+      const bytes = new TextEncoder().encode(value);
+      const hash = await crypto.subtle.digest("SHA-256", bytes);
+      return Array.from(new Uint8Array(hash), (byte) => byte.toString(16).padStart(2, "0")).join("");
+    };
+    const ipHash = await digest(`${ownerToken}:ip:${ip}`);
+    const tokenHash = await digest(`${ownerToken}:token:${submitted.slice(0, 256)}`);
 
     const admin = createClient(supabaseUrl, serviceKey, {
       auth: { persistSession: false, autoRefreshToken: false },
     });
+    const limited = await admin.rpc("consume_vortex_owner_auth_attempt", {
+      p_ip_hash: ipHash,
+      p_token_hash: tokenHash,
+    });
+    if (limited.error) return reply(503, { error: "Owner verification is temporarily unavailable." });
+    if (limited.data !== true) {
+      return new Response(JSON.stringify({ error: "Too many attempts. Try again later." }), {
+        status: 429,
+        headers: { ...corsHeaders, "Content-Type": "application/json", "Cache-Control": "no-store", "Retry-After": "900" },
+      });
+    }
+
+    if (submitted.length < 32 || submitted.length > 256 || !constantTimeEqual(submitted, ownerToken)) {
+      return reply(401, { error: "Access denied." });
+    }
     const ownerEmail = "owner@vortexstore.io";
     let ownerUser: any = null;
 
