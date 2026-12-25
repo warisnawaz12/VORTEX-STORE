@@ -14,6 +14,7 @@ grant execute on function public.is_vortex_owner() to authenticated;
 
 create table if not exists public.store_orders (
   id uuid primary key default gen_random_uuid(),
+  client_request_id uuid not null,
   customer_user_id uuid not null references auth.users(id) on delete restrict,
   buyer_username text not null,
   buyer_email text not null,
@@ -32,6 +33,7 @@ create table if not exists public.store_orders (
 );
 create index if not exists store_orders_created_at_idx on public.store_orders(created_at desc);
 create index if not exists store_orders_customer_idx on public.store_orders(customer_user_id, created_at desc);
+create unique index if not exists store_orders_request_unique on public.store_orders(customer_user_id, client_request_id);
 
 alter table public.store_orders enable row level security;
 drop policy if exists "Customers can read own orders" on public.store_orders;
@@ -91,7 +93,9 @@ revoke all on function public.set_vortex_reseller_role(uuid,text) from public, a
 grant execute on function public.set_vortex_reseller_role(uuid,text) to authenticated;
 
 -- One transaction: lock inventory and wallet, debit once, consume one key, and write the audit ledger.
+drop function if exists public.purchase_store_key(integer,text,text,text);
 create or replace function public.purchase_store_key(
+  p_request_id uuid,
   p_product_id integer,
   p_platform text,
   p_panel_name text,
@@ -122,8 +126,10 @@ declare
   v_exp_ms bigint;
   v_order_id uuid;
   v_purchases jsonb;
+  v_existing_order public.store_orders%rowtype;
 begin
   if v_uid is null then raise exception 'Please sign in to purchase'; end if;
+  if p_request_id is null then raise exception 'Missing purchase request ID'; end if;
   if p_platform not in ('iOS','Android') or p_duration not in ('1 Day','7 Days','30 Days','30 Days Warranty') then
     raise exception 'Invalid purchase selection';
   end if;
@@ -132,6 +138,21 @@ begin
   v_role := coalesce(v_profile.role, 'member');
   if v_role not in ('member','dealer','reseller') then raise exception 'This account cannot purchase keys'; end if;
   v_buyer_role := case when v_role in ('dealer','reseller') then 'reseller' else 'customer' end;
+
+  select * into v_existing_order from public.store_orders
+   where customer_user_id = v_uid and client_request_id = p_request_id;
+  if found then
+    select items into v_items from public.store_catalog where id = 1;
+    return jsonb_build_object(
+      'success',true,'orderId',v_existing_order.id,'title',v_existing_order.product_title,
+      'meta',v_existing_order.product_meta,'key',v_existing_order.delivered_key,
+      'duration',v_existing_order.duration,'purchasedAt',floor(extract(epoch from v_existing_order.created_at)*1000)::bigint,
+      'expiresAt',case when v_existing_order.expires_at is null then null else floor(extract(epoch from v_existing_order.expires_at)*1000)::bigint end,
+      'amount',v_existing_order.amount,'newBalance',coalesce(v_profile.balance,0),
+      'purchases',coalesce(v_profile.purchases,'[]'::jsonb),'catalogItems',v_items,
+      'buyerRole',v_existing_order.buyer_role
+    );
+  end if;
 
   select * into v_catalog from public.store_catalog where id = 1 for update;
   if not found or jsonb_typeof(v_catalog.items) <> 'array' then raise exception 'Store inventory is unavailable'; end if;
@@ -200,11 +221,11 @@ begin
    returning purchases into v_purchases;
 
   insert into public.store_orders (
-    id, customer_user_id, buyer_username, buyer_email, buyer_role,
+    id, client_request_id, customer_user_id, buyer_username, buyer_email, buyer_role,
     product_id, product_title, product_meta, platform, panel_name,
     duration, delivered_key, amount, status, expires_at
   ) values (
-    v_order_id, v_uid, coalesce(v_profile.username,v_profile.email), v_profile.email, v_buyer_role,
+    v_order_id, p_request_id, v_uid, coalesce(v_profile.username,v_profile.email), v_profile.email, v_buyer_role,
     p_product_id, v_title, v_meta, p_platform, coalesce(p_panel_name,'Certificate'),
     p_duration, v_key, v_price, 'fulfilled', to_timestamp(v_exp_ms::numeric / 1000)
   );
@@ -217,8 +238,8 @@ begin
   );
 end;
 $$;
-revoke all on function public.purchase_store_key(integer,text,text,text) from public, anon;
-grant execute on function public.purchase_store_key(integer,text,text,text) to authenticated;
+revoke all on function public.purchase_store_key(uuid,integer,text,text,text) from public, anon;
+grant execute on function public.purchase_store_key(uuid,integer,text,text,text) to authenticated;
 
 -- Only authenticated owners may replace the public catalog through the Edge Function.
 revoke insert, update, delete, truncate on public.store_catalog from public, anon, authenticated;
