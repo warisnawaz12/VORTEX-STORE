@@ -3424,31 +3424,55 @@
       });
     });
 
-    // SHA-256 check so plaintext owner token is never visible in UI or plain code strings
-    async function verifyOwnerToken(input) {
-      const data = new TextEncoder().encode(input);
-      const hashBuf = await crypto.subtle.digest("SHA-256", data);
-      const hashHex = Array.from(new Uint8Array(hashBuf)).map(b => b.toString(16).padStart(2, "0")).join("");
-      return hashHex === "6fc86ce84cc6aa2c5606757b5b4044124a6cada9177882f2cd264653c0c7a4c6";
-    }
-
+    // Owner access is verified by the server. The token is never checked in browser code.
     ownerAuthForm.addEventListener("submit", async (e) => {
       e.preventDefault();
-      const pass = document.getElementById("ownerPassInput").value.trim();
-      const ok = await verifyOwnerToken(pass);
-      if (!ok) {
-        showToast("Access denied.");
+      const pass = document.getElementById("ownerPassInput").value;
+      if (!sb) {
+        showToast("Secure Owner service is unavailable.");
         return;
       }
-      document.getElementById("ownerPassInput").value = "";
-      secretOwnerGate.classList.add("hidden");
-      secretOwnerGate.classList.remove("flex");
-      runHangTight("Unlocking Owner Studio...", () => {
-        currentSession = { role: "owner", email: "owner@vortexstore.io", uid: currentSession.uid };
+      const submitBtn = ownerAuthForm.querySelector('button[type="submit"]');
+      if (submitBtn) submitBtn.disabled = true;
+      try {
+        const { data, error } = await sb.functions.invoke("owner-auth", {
+          body: { token: pass }
+        });
+        if (error || !data?.success || !data?.tokenHash) {
+          let message = data?.error || "";
+          try {
+            if (!message && error?.context?.json) {
+              const payload = await error.context.json();
+              message = payload?.error || "";
+            }
+          } catch (_parseError) {}
+          throw new Error(message || "Owner verification failed.");
+        }
+
+        const { data: authData, error: authError } = await sb.auth.verifyOtp({
+          token_hash: data.tokenHash,
+          type: "magiclink"
+        });
+        if (authError) throw new Error("Secure Owner session could not be started. Please try again.");
+        const owner = authData?.user || authData?.session?.user;
+        if (!owner || owner.app_metadata?.vortex_role !== "owner") {
+          throw new Error("Owner authorization could not be confirmed.");
+        }
+
+        document.getElementById("ownerPassInput").value = "";
+        secretOwnerGate.classList.add("hidden");
+        secretOwnerGate.classList.remove("flex");
+        currentSession = { role: "owner", email: "owner@vortexstore.io", uid: owner.id };
+        await loadUserWalletFromSupabase(owner.id);
         applySessionUI();
         showStoreScreen(false, true);
         showToast("Owner Studio Unlocked!");
-      });
+      } catch (err) {
+        showToast(err.message || "Owner verification failed.");
+      } finally {
+        document.getElementById("ownerPassInput").value = "";
+        if (submitBtn) submitBtn.disabled = false;
+      }
     });
 
     logoutBtn.addEventListener("click", () => {
