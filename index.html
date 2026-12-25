@@ -3984,15 +3984,18 @@
       const list = document.getElementById("salesLedgerList");
       const stats = document.getElementById("salesLedgerStats");
       if (!sb || !currentSession.uid) {
-        list.innerHTML = '<div class="rounded-xl border border-amber-400/20 bg-amber-500/5 p-5 text-center text-xs text-amber-200">Sign in with the Supabase Owner account to view protected sales records.</div>';
+        list.innerHTML = "<div class=\"rounded-xl border border-amber-400/20 bg-amber-500/5 p-5 text-center text-xs text-amber-200\">Sign in with the Supabase Owner account to view protected sales records.</div>";
         return;
       }
       if (!loadMore) { ownerSalesOffset = 0; ownerSalesRows = []; }
-      list.innerHTML = '<div class="rounded-xl border border-white/10 bg-black/30 p-5 text-center text-xs text-slate-400">Loading secure sales ledger...</div>';
+      list.innerHTML = "<div class=\"rounded-xl border border-white/10 bg-black/30 p-5 text-center text-xs text-slate-400\">Loading secure sales ledger...</div>";
       try {
-        const { data, error } = await sb.from("store_orders").select("id,buyer_username,buyer_email,buyer_role,product_title,product_meta,amount,status,created_at,delivered_key").order("created_at", { ascending: false }).range(ownerSalesOffset, ownerSalesOffset + 199);
-        if (error) throw error;
-        const pageRows = data || [];
+        const result = await sb.from("store_orders")
+          .select("id,buyer_username,buyer_email,buyer_role,product_title,product_meta,amount,status,created_at,delivered_key")
+          .order("created_at", { ascending: false })
+          .range(ownerSalesOffset, ownerSalesOffset + 199);
+        if (result.error) throw result.error;
+        const pageRows = result.data || [];
         ownerSalesRows = ownerSalesRows.concat(pageRows);
         ownerSalesOffset += pageRows.length;
         const rows = ownerSalesRows;
@@ -4000,13 +4003,44 @@
         const total = rows.reduce((sum, row) => sum + Number(row.amount || 0), 0);
         const resellerCount = rows.filter(row => row.buyer_role === "reseller").length;
         const customerCount = rows.length - resellerCount;
-        stats.innerHTML = [["LOADED SALES", "$" + total.toFixed(2)], ["CUSTOMERS", String(customerCount)], ["RESELLERS", String(resellerCount)]].map(item => '<div class="rounded-xl border border-white/10 bg-black/30 p-2.5"><div class="text-[9px] tracking-wider text-slate-500">' + item[0] + '</div><div class="mt-1 text-sm font-bold text-white">' + item[1] + '</div></div>').join("");
-        if (!rows.length) { list.innerHTML = '<div class="rounded-xl border border-white/10 bg-black/30 p-7 text-center text-xs text-slate-400">No sales yet. Every successful order will appear here automatically.</div>'; return; }
-        const esc = value => String(value ?? "").replace(/[&<>"\']/g, ch => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", "\"":"&quot;", "\'":"&#39;" }[ch]));
+        stats.innerHTML = [
+          ["LOADED SALES", "$" + total.toFixed(2)],
+          ["CUSTOMERS", String(customerCount)],
+          ["RESELLERS", String(resellerCount)]
+        ].map(item => "<div class=\"rounded-xl border border-white/10 bg-black/30 p-2.5\"><div class=\"text-[9px] tracking-wider text-slate-500\">" + item[0] + "</div><div class=\"mt-1 text-sm font-bold text-white\">" + item[1] + "</div></div>").join("");
+        if (!rows.length) {
+          list.innerHTML = "<div class=\"rounded-xl border border-white/10 bg-black/30 p-7 text-center text-xs text-slate-400\">No sales yet. Every successful order will appear here automatically.</div>";
+          return;
+        }
+        const esc = value => String(value ?? "").replace(/[&<>"']/g, ch => ({
+          "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;"
+        }[ch]));
         list.innerHTML = rows.map(row => {
           const reseller = row.buyer_role === "reseller";
-          const tag = reseller ? '<span class="rounded-full border border-amber-400/30 bg-amber-500/10 px-2 py-1 text-[9px] font-bold text-amber-300 animate-pulse">RESELLER SALE</span>' : '<span class="rounded-full border border-sky-400/30 bg-sky-500/10 px-2 py-1 text-[9px] font-bold text-sky-300">CUSTOMER SALE</span>';
-          return '<article class="step-animate rounded-2xl border border-white/10 bg-black/35 p-3.5 space-y-2"><div class="flex items-center justify-between gap-2"><div class="min-w-0"><div class="truncate text-xs font-bold text-white">' + esc(row.buyer_username) + '</div><div class="truncate text-[10px] text-slate-500">' + esc(row.buyer_email) + '</div></div>' + tag + '</div><div class="flex items-center justify-between gap-2"><div class="min-w-0"><div class="truncate text-xs font-semibold text-white">' + esc(row.product_title) + '</div><div class="text-[10px] text-slate-400">' + esc(row.product_meta) + '</div></div><div class="shrink-0 text-right"><div class="text-sm font-extrabold text-emerald-300">
+          const badge = reseller
+            ? "<span class=\"rounded-full border border-amber-400/30 bg-amber-500/10 px-2 py-1 text-[9px] font-bold text-amber-300 animate-pulse\">RESELLER SALE</span>"
+            : "<span class=\"rounded-full border border-sky-400/30 bg-sky-500/10 px-2 py-1 text-[9px] font-bold text-sky-300\">CUSTOMER SALE</span>";
+          return "<article class=\"step-animate rounded-2xl border border-white/10 bg-black/35 p-3.5 space-y-2\">" +
+            "<div class=\"flex items-center justify-between gap-2\"><div class=\"min-w-0\"><div class=\"truncate text-xs font-bold text-white\">" + esc(row.buyer_username) + "</div><div class=\"truncate text-[10px] text-slate-500\">" + esc(row.buyer_email) + "</div></div>" + badge + "</div>" +
+            "<div class=\"flex items-center justify-between gap-2\"><div class=\"min-w-0\"><div class=\"truncate text-xs font-semibold text-white\">" + esc(row.product_title) + "</div><div class=\"text-[10px] text-slate-400\">" + esc(row.product_meta) + "</div></div><div class=\"shrink-0 text-right\"><div class=\"text-sm font-extrabold text-emerald-300\">$" + Number(row.amount).toFixed(2) + "</div><div class=\"text-[9px] uppercase text-emerald-400\">" + esc(row.status) + "</div></div></div>" +
+            "<div class=\"flex items-center justify-between gap-2 border-t border-white/5 pt-2 text-[10px] text-slate-500\"><span>" + new Date(row.created_at).toLocaleString() + "</span><span class=\"font-mono-code\">#" + esc(String(row.id).slice(0,8).toUpperCase()) + "</span></div>" +
+            "<div class=\"flex items-center justify-between gap-2 rounded-lg border border-white/5 bg-white/[0.03] px-2.5 py-2\"><span class=\"truncate font-mono-code text-[10px] text-accent\">" + esc(row.delivered_key) + "</span><button type=\"button\" data-copy-sale=\"" + esc(row.id) + "\" class=\"btn-premium btn-glass px-2 py-1 text-[10px]\">Copy key</button></div></article>";
+        }).join("");
+        list.querySelectorAll("[data-copy-sale]").forEach(button => {
+          button.addEventListener("click", () => {
+            const row = rows.find(item => item.id === button.getAttribute("data-copy-sale"));
+            if (row) copyTextSafely(row.delivered_key, "Order key copied!");
+          });
+        });
+        lucide.createIcons();
+      } catch (error) {
+        list.innerHTML = "<div class=\"rounded-xl border border-red-400/20 bg-red-500/5 p-5 text-center text-xs text-red-300\">Sales ledger could not load. Confirm the signed-in account has the Owner app_metadata permission.</div>";
+      }
+    }
+    document.getElementById("studioTabSales").addEventListener("click", loadOwnerSalesLedger);
+    document.getElementById("refreshSalesLedgerBtn").addEventListener("click", loadOwnerSalesLedger);
+    document.getElementById("loadOlderSalesBtn").addEventListener("click", () => loadOwnerSalesLedger(true));
+
     document.getElementById("studioTabResellers").addEventListener("click", loadResellersList);
 
     let pendingDeleteGameId = null;
