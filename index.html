@@ -2487,13 +2487,13 @@
 
     async function saveSlotsToStorage() {
       try { localStorage.setItem("vortex_store_slots_v8", JSON.stringify(panelSlots)); } catch (e) {}
-      if (sb) {
+      if (sb && currentSession.uid && currentSession.role === "owner") {
         try {
-          await sb.from("store_catalog").upsert({ id: 1, items: panelSlots, updated_at: new Date().toISOString() });
-        } catch (e) {}
+          const { error } = await sb.functions.invoke("owner-catalog", { body: { items: panelSlots } });
+          if (error) throw error;
+        } catch (e) { showToast("Catalog was not saved securely. Sign in with the configured Owner account."); }
       }
     }
-
     async function syncCatalogFromSupabase() {
       if (!sb) return;
       try {
@@ -2504,10 +2504,7 @@
           try { localStorage.setItem("vortex_store_slots_v8", JSON.stringify(panelSlots)); } catch (e) {}
           renderPanelCards();
           if (!productsView.classList.contains("hidden")) renderProductsView();
-        } else {
-          // Seed initial catalog once
-          await sb.from("store_catalog").upsert({ id: 1, items: panelSlots, updated_at: new Date().toISOString() });
-        }
+
       } catch (e) {}
     }
 
@@ -2539,15 +2536,11 @@
       try { localStorage.setItem("vortex_wallet", JSON.stringify(userWallet)); } catch (e) {}
       if (sb && currentSession.uid) {
         try {
-          await sb.from("profiles").update({
-            balance: userWallet.balance || 0,
-            bio: userWallet.bio || "",
-            purchases: userWallet.purchases || []
-          }).eq("id", currentSession.uid);
-        } catch (e) {}
+          const { error } = await sb.from("profiles").update({ bio: userWallet.bio || "" }).eq("id", currentSession.uid);
+          if (error) throw error;
+        } catch (e) { showToast("Profile update could not be saved."); }
       }
     }
-
     function runHangTight(subtext, callback) {
       hangTightSub.textContent = subtext || "Loading...";
       hangTightBar.classList.remove("load-bar-fill");
