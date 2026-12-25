@@ -62,6 +62,8 @@ grant update (bio) on public.profiles to authenticated;
 
 alter table public.profiles alter column role set default 'member';
 
+alter table public.profiles add column if not exists telegram_username text;
+
 create or replace function public.request_vortex_reseller(p_telegram text)
 returns void language plpgsql security definer
 set search_path = pg_catalog, public
@@ -70,7 +72,7 @@ begin
   if auth.uid() is null then raise exception 'Sign in required'; end if;
   update public.profiles
      set dealer_requested = true,
-         bio = case when coalesce(trim(p_telegram),'') = '' then bio else 'Telegram: ' || left(trim(p_telegram), 100) end
+         telegram_username = case when coalesce(trim(p_telegram),'') = '' then telegram_username else left(trim(p_telegram), 100) end
    where id = auth.uid();
   if not found then raise exception 'Profile not found'; end if;
 end;
