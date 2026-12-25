@@ -157,9 +157,13 @@ begin
   end if;
 
   if v_buyer_role = 'reseller' then
-    v_price_text := coalesce(v_slot->'resellerPrices'->>p_duration, v_slot->'resellerPrices'->>'1 Day', v_slot->>'resellerPrice');
+    v_price_text := coalesce(v_slot->'resellerPrices'->>p_duration, v_slot->'resellerPrices'->>'1 Day');
   end if;
-  v_price_text := coalesce(v_price_text, v_slot->'prices'->>p_duration, v_slot->>'price');
+  v_price_text := coalesce(v_price_text, v_slot->'prices'->>p_duration);
+  if v_buyer_role = 'reseller' then
+    v_price_text := coalesce(v_price_text, v_slot->>'resellerPrice');
+  end if;
+  v_price_text := coalesce(v_price_text, v_slot->>'price');
   if v_price_text is null or v_price_text like '%--%' then raise exception 'This product is not priced yet'; end if;
   v_price_text := regexp_replace(v_price_text, '[^0-9.]', '', 'g');
   if v_price_text = '' then raise exception 'Invalid product price'; end if;
