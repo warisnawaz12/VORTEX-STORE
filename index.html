@@ -3547,76 +3547,18 @@
       copyTextSafely(addr, `${activeCryptoNet} wallet address copied!`);
     });
 
-    async function verifyCryptoTxOnChain(net, txid) {
-      if (net === "TRC20") {
-        if (!/^[a-fA-F0-9]{64}$/.test(txid)) {
-          throw new Error("Invalid TRC20 TXID format (must be 64 hex characters).");
-        }
-        const res = await fetch(`https://apilist.tronscanapi.com/api/transaction-info?hash=${txid}`);
-        if (!res.ok) throw new Error("Unable to reach Tron blockchain explorer.");
-        const data = await res.json();
-        if (!data || !data.confirmed || data.contractRet !== "SUCCESS") {
-          throw new Error("Transaction not found or not confirmed yet on TRON.");
-        }
-        const transfers = data.trc20TransferInfo || [];
-        const match = transfers.find(t =>
-          t.contract_address === "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t" &&
-          t.to_address === STORE_WALLETS.TRC20
-        );
-        if (!match) {
-          throw new Error("No USDT transfer to our TRC20 address found in this TXID.");
-        }
-        const amt = parseFloat(match.amount_str || "0") / 1e6;
-        if (amt < 1) {
-          throw new Error(`Deposit ($${amt.toFixed(2)}) is below the $1.00 minimum.`);
-        }
-        return amt;
-      } else {
-        if (!/^0x[a-fA-F0-9]{64}$/.test(txid)) {
-          throw new Error("Invalid BEP20 TXID format (must start with 0x + 64 hex chars).");
-        }
-        const res = await fetch("https://bsc-dataseed.binance.org/", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "eth_getTransactionReceipt", params: [txid] })
-        });
-        if (!res.ok) throw new Error("Unable to reach BNB Smart Chain RPC.");
-        const json = await res.json();
-        const receipt = json && json.result;
-        if (!receipt || receipt.status !== "0x1") {
-          throw new Error("Transaction not found or failed on BNB Smart Chain.");
-        }
-        const USDT_BSC = "0x55d398326f99059ff775485246999027b3197955";
-        const TRANSFER_TOPIC = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef";
-        const targetPadded = "0x" + STORE_WALLETS.BEP20.toLowerCase().replace("0x", "").padStart(64, "0");
-        const log = (receipt.logs || []).find(l =>
-          l.address && l.address.toLowerCase() === USDT_BSC &&
-          l.topics && l.topics[0] === TRANSFER_TOPIC &&
-          l.topics[2] && l.topics[2].toLowerCase() === targetPadded
-        );
-        if (!log) {
-          throw new Error("No USDT transfer to our BEP20 address found in this TXID.");
-        }
-        const rawWei = BigInt(log.data);
-        const amt = Number(rawWei) / 1e18;
-        if (amt < 1) {
-          throw new Error(`Deposit ($${amt.toFixed(2)}) is below the $1.00 minimum.`);
-        }
-        return amt;
-      }
-    }
-
     let isVerifyingDeposit = false;
     document.getElementById("cryptoDepositForm").addEventListener("submit", async (e) => {
       e.preventDefault();
       if (isVerifyingDeposit) return;
-      const txid = document.getElementById("txidInput").value.trim();
-      const txNorm = txid.toLowerCase();
 
-      let usedTxids = [];
-      try { usedTxids = JSON.parse(localStorage.getItem("vortex_used_txids") || "[]"); } catch (err) {}
-      if (usedTxids.includes(txNorm)) {
-        showToast("This TXID has already been claimed!");
+      const txid = document.getElementById("txidInput").value.trim();
+      if (!sb) {
+        showToast("Secure deposit service is unavailable. Please try again later.");
+        return;
+      }
+      if (!currentSession.uid) {
+        showToast("Please sign in before submitting a deposit.");
         return;
       }
 
@@ -3624,48 +3566,45 @@
       const verifyBtn = document.getElementById("verifyDepositBtn");
       verifyBtn.disabled = true;
 
-      runHangTight(`Verifying ${activeCryptoNet} transaction on-chain...`, async () => {
+      runHangTight(`Securely verifying ${activeCryptoNet} transaction...`, async () => {
         try {
-          // 1. Check Supabase global deposits table if available to prevent cross-device TXID reuse
-          if (sb) {
+          const { data, error } = await sb.functions.invoke("verify-deposit", {
+            body: { network: activeCryptoNet, txid }
+          });
+
+          if (error) {
+            let serverMessage = "";
             try {
-              const { data: existing } = await sb.from("deposits").select("txid").eq("txid", txNorm).maybeSingle();
-              if (existing) {
-                throw new Error("This TXID was already claimed on another session!");
+              if (error.context && typeof error.context.json === "function") {
+                const payload = await error.context.json();
+                serverMessage = payload && payload.error ? payload.error : "";
               }
-            } catch (dbErr) {
-              if (dbErr.message && dbErr.message.includes("already claimed")) throw dbErr;
-            }
+            } catch (parseError) {}
+            throw new Error(serverMessage || error.message || "Secure deposit verification failed.");
           }
 
-          // 2. Verify real blockchain transaction, official USDT contract, exact receiver address, & >= $1.00
-          const verifiedAmt = await verifyCryptoTxOnChain(activeCryptoNet, txid);
-
-          // 3. Record TXID globally in Supabase + locally
-          if (sb && currentSession.uid) {
-            try {
-              const { error: insErr } = await sb.from("deposits").insert({
-                txid: txNorm,
-                user_id: currentSession.uid,
-                network: activeCryptoNet,
-                amount: verifiedAmt
-              });
-              if (insErr && insErr.code === "23505") {
-                throw new Error("This TXID has already been claimed!");
-              }
-            } catch (insCatch) {
-              if (insCatch.message && insCatch.message.includes("already been claimed")) throw insCatch;
-            }
+          if (!data || data.success !== true || !Number.isFinite(Number(data.creditedAmount))) {
+            throw new Error("The server did not confirm this deposit. No balance was changed.");
           }
 
-          usedTxids.push(txNorm);
-          try { localStorage.setItem("vortex_used_txids", JSON.stringify(usedTxids)); } catch (err) {}
-          userWallet.balance = (userWallet.balance || 0) + verifiedAmt;
-          await saveUserWalletToSupabase();
+          const verifiedAmt = Number(data.creditedAmount);
+          const txNorm = String(data.txid || txid).toLowerCase();
+          let usedTxids = [];
+          try { usedTxids = JSON.parse(localStorage.getItem("vortex_used_txids") || "[]"); } catch (storageError) {}
+          if (!usedTxids.includes(txNorm)) usedTxids.push(txNorm);
+          try { localStorage.setItem("vortex_used_txids", JSON.stringify(usedTxids)); } catch (storageError) {}
+
+          if (data.newBalance !== null && data.newBalance !== undefined) {
+            userWallet.balance = Number(data.newBalance);
+          } else {
+            await loadUserWalletFromSupabase(currentSession.uid);
+          }
+          try { localStorage.setItem("vortex_wallet", JSON.stringify(userWallet)); } catch (storageError) {}
+
           applySessionUI();
-          document.getElementById("balanceViewCurrent").textContent = `$${userWallet.balance.toFixed(2)}`;
+          document.getElementById("balanceViewCurrent").textContent = `$${Number(userWallet.balance || 0).toFixed(2)}`;
           document.getElementById("txidInput").value = "";
-          showToast(`Verified! +$${verifiedAmt.toFixed(2)} USDT added in real time!`);
+          showToast(`Verified! +$${verifiedAmt.toFixed(2)} USDT credited securely.`);
         } catch (err) {
           showToast(err.message || "Verification failed. Check TXID & network.");
         } finally {
