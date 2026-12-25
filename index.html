@@ -3978,6 +3978,8 @@
         list.innerHTML = `<div class="text-xs text-red-400 p-4 text-center">Failed to load users.</div>`;
       }
     }
+    document.getElementById("refreshResellersBtn").addEventListener("click", loadResellersList);
+
     let ownerSalesOffset = 0;
     let ownerSalesRows = [];
     async function loadOwnerSalesLedger(loadMore = false) {
