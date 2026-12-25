@@ -23,3 +23,17 @@ The current storefront also writes profile balance from the browser during purch
 - Deploy `supabase/functions/owner-catalog`.
 - Purchase RPC writes `store_orders` and atomically debits wallet/consumes inventory.
 - Owner Studio sales history reads the ledger; owner authorization requires the Supabase Auth app_metadata claim `vortex_role=owner`.
+
+## Configure the secure Owner account
+1. Create the owner's account through the normal VORTEX STORE sign-up flow so it exists in Supabase Auth.
+2. In Supabase SQL Editor, replace `OWNER_EMAIL_HERE` with that exact email and run this once:
+   ```sql
+   update auth.users
+   set raw_app_meta_data = coalesce(raw_app_meta_data, '{}'::jsonb)
+     || '{"vortex_role":"owner"}'::jsonb
+   where email = 'OWNER_EMAIL_HERE';
+   ```
+3. Sign out and sign back in to refresh the JWT. The account should then be recognized as Owner by the server.
+4. Never put the service-role key in website code, GitHub, or chat. Keep it only in Supabase-managed Edge Function secrets.
+
+The Owner Studio's legacy passcode is only a visual gate; server-side catalog edits, reseller approvals, and the all-sales ledger require this Supabase Auth owner claim.
