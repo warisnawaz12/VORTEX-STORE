@@ -2504,7 +2504,7 @@
           try { localStorage.setItem("vortex_store_slots_v8", JSON.stringify(panelSlots)); } catch (e) {}
           renderPanelCards();
           if (!productsView.classList.contains("hidden")) renderProductsView();
-
+        }
       } catch (e) {}
     }
 
@@ -3097,7 +3097,7 @@
         if (data && data.session && data.session.user && currentSession.role !== "owner") {
           const u = data.session.user;
           const uname = (u.user_metadata && u.user_metadata.username) || u.email;
-          currentSession = { role: "user", email: uname, uid: u.id };
+          currentSession = { role: u.app_metadata?.vortex_role === "owner" ? "owner" : "user", email: uname, uid: u.id };
           await loadUserWalletFromSupabase(u.id);
           applySessionUI();
         }
@@ -3235,14 +3235,13 @@
           }
           if (data && data.user) {
             try {
-              await sb.from("profiles").upsert({
+              await sb.from("profiles").insert({
                 id: data.user.id,
                 username,
                 email,
-                role: "member",
                 dealer_requested: dealerRequested,
                 referral_code: referral || null
-              }, { onConflict: "id" });
+              });
             } catch (err) {}
           }
           if (data && data.session) {
@@ -3352,7 +3351,6 @@
                 id: data.user.id,
                 username: pendingSignupData.username,
                 email: pendingSignupData.email,
-                role: "member",
                 dealer_requested: pendingSignupData.dealerRequested,
                 referral_code: pendingSignupData.referral || null
               });
@@ -3394,7 +3392,7 @@
           }
           const u = data.user;
           const uname = (u.user_metadata && u.user_metadata.username) || u.email;
-          currentSession = { role: "user", email: uname, uid: u.id };
+          currentSession = { role: u.app_metadata?.vortex_role === "owner" ? "owner" : "user", email: uname, uid: u.id };
           userWallet = { balance: 0, bio: "", purchases: [] };
           try {
             const { data: existingProf } = await sb.from("profiles").select("id").eq("id", u.id).maybeSingle();
@@ -3403,7 +3401,6 @@
                 id: u.id,
                 username: uname,
                 email: u.email,
-                role: "member",
                 dealer_requested: false
               }, { onConflict: "id" });
             }
