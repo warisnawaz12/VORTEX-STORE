@@ -221,6 +221,7 @@ revoke all on function public.purchase_store_key(integer,text,text,text) from pu
 grant execute on function public.purchase_store_key(integer,text,text,text) to authenticated;
 
 -- Only authenticated owners may replace the public catalog through the Edge Function.
-revoke insert, update, delete, truncate on public.store_catalog from anon, authenticated;
+revoke insert, update, delete, truncate on public.store_catalog from public, anon, authenticated;
+grant select on public.store_catalog to anon, authenticated;
 
 commit;
