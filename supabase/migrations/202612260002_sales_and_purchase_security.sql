@@ -4,7 +4,7 @@ begin;
 
 create or replace function public.is_vortex_owner()
 returns boolean
-language sql stable security definer
+language sql stable
 set search_path = pg_catalog
 as $$
   select coalesce(auth.jwt()->'app_metadata'->>'vortex_role', '') = 'owner';
