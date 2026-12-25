@@ -7,7 +7,7 @@ const corsHeaders = {
 };
 
 const TRON_USDT = "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t";
-const TRON_RECEIVER = "TLGockwEBuT5mVhBCcrRYgkzJpFVLfFtW";
+const TRON_RECEIVER = "TLGockwEBuT5mVhBCcrRYgqkzJpFVLfFtW";
 const BSC_USDT = "0x55d398326f99059ff775485246999027b3197955".toLowerCase();
 const BSC_RECEIVER = "0xfdae2e631d8dfd8b152bcfe47fab9e6f489c9752".toLowerCase();
 const TRANSFER_TOPIC = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef";
