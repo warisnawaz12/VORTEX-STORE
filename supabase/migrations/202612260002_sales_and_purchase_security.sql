@@ -247,4 +247,9 @@ grant execute on function public.purchase_store_key(uuid,integer,text,text,text)
 revoke all on public.store_catalog from public, anon, authenticated;
 grant select on public.store_catalog to anon, authenticated;
 
+-- Privileged Edge Functions use the service role only after server-side authorization.
+-- Grant the minimum table rights required for Owner profile/catalog upserts.
+grant select, insert, update on public.profiles to service_role;
+grant select, insert, update on public.store_catalog to service_role;
+
 commit;
