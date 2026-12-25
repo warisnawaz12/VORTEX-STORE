@@ -3397,12 +3397,12 @@
           try {
             const { data: existingProf } = await sb.from("profiles").select("id").eq("id", u.id).maybeSingle();
             if (!existingProf) {
-              await sb.from("profiles").upsert({
+              await sb.from("profiles").insert({
                 id: u.id,
                 username: uname,
                 email: u.email,
                 dealer_requested: false
-              }, { onConflict: "id" });
+              });
             }
           } catch (err) {}
           await loadUserWalletFromSupabase(u.id);
