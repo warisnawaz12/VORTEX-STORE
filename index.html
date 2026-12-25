@@ -1755,15 +1755,24 @@
       </div>
 
       <!-- Studio Tabs -->
-      <div class="grid grid-cols-2 sm:grid-cols-6 gap-2 mb-5">
+      <div class="grid grid-cols-2 sm:grid-cols-7 gap-2 mb-5">
         <button type="button" id="studioTabManageKeys" class="btn-premium btn-primary-glow py-2 text-[11px]">Manage Keys</button>
         <button type="button" id="studioTabAddPanel" class="btn-premium btn-glass py-2 text-[11px]">Add Panel</button>
         <button type="button" id="studioTabEditGame" class="btn-premium btn-glass py-2 text-[11px]">Edit Prices</button>
         <button type="button" id="studioTabNewGame" class="btn-premium btn-glass py-2 text-[11px]">Add Game</button>
         <button type="button" id="studioTabManageGames" class="btn-premium btn-glass py-2 text-[11px]">Delete Game</button>
         <button type="button" id="studioTabResellers" class="btn-premium btn-glass py-2 text-[11px]">Resellers</button>
+        <button type="button" id="studioTabSales" class="btn-premium btn-glass py-2 text-[11px]"><i data-lucide="receipt-text" class="inline h-3 w-3 mr-1"></i>Sales Ledger</button>
       </div>
 
+      <div id="salesLedgerPanel" class="hidden space-y-4">
+        <div class="rounded-2xl border border-amber-400/20 bg-amber-500/5 p-4">
+          <div class="flex items-center gap-2"><i data-lucide="chart-no-axes-combined" class="h-5 w-5 text-amber-300"></i><div><div class="text-sm font-bold text-white">Store Sales Ledger</div><div class="text-[11px] text-slate-400">Every fulfilled key sale • customer & reseller tracking</div></div></div>
+          <div id="salesLedgerStats" class="mt-3 grid grid-cols-3 gap-2"></div>
+        </div>
+        <div class="flex items-center justify-between gap-2"><div class="text-xs font-semibold text-white">Recent Orders</div><div class="flex gap-2"><button type="button" id="loadOlderSalesBtn" class="hidden btn-premium btn-glass px-3 py-1.5 text-[11px]">Load older</button><button type="button" id="refreshSalesLedgerBtn" class="btn-premium btn-glass px-3 py-1.5 text-[11px]">Refresh</button></div></div>
+        <div id="salesLedgerList" class="space-y-2"><div class="rounded-xl border border-white/10 bg-black/30 p-5 text-center text-xs text-slate-400">Open Sales Ledger to load secure order records.</div></div>
+      </div>
       <!-- Tab 0: Real Key Inventory Manager -->
       <form id="manageKeysForm" class="space-y-4">
         <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
@@ -2387,66 +2396,55 @@
       if (selState.step < 3) {
         if (selState.step === 2) {
           const valid = (selState.slot.panels || []).some(p => (typeof p === "string" ? "iOS" : p.platform) === selState.platform);
-          if (!valid) {
-            showToast(`No ${selState.platform} panels available yet.`);
-            return;
-          }
+          if (!valid) { showToast(`No ${selState.platform} panels available yet.`); return; }
         }
         selState.step = (selState.slot.category === "certs" && selState.step === 1) ? 3 : selState.step + 1;
         renderSelectorStep();
-      } else {
-        if (currentSession.role === "guest") {
-          closePanelSelector();
-          showAuthScreen("login");
-          showToast("Please Sign In or Register first to buy a key.");
-          return;
-        }
-        const slot = selState.slot;
-        const pKey = makePoolKey(slot, selState.platform, selState.panel);
-        const pool = (slot.keyPool && slot.keyPool[pKey] && slot.keyPool[pKey][selState.duration]) || [];
-        if (pool.length === 0) {
-          showToast(`Out of stock for ${selState.duration}!`);
-          return;
-        }
-        const priceStr = getEffectivePrice(slot, selState.duration);
-        const priceNum = parsePriceNum(priceStr);
-        if (priceNum > 0 && (userWallet.balance || 0) < priceNum) {
-          showToast(`Insufficient balance ($${(userWallet.balance || 0).toFixed(2)}). Top up $${priceNum.toFixed(2)} first!`);
-          return;
-        }
-
-        // Deduct balance, pop real key, save purchase with expiry timestamp!
-        if (priceNum > 0) {
-          userWallet.balance = Math.max(0, (userWallet.balance || 0) - priceNum);
-        }
-        const deliveredKey = pool.shift();
-        const days = selState.duration.includes("30") ? 30 : selState.duration.includes("7") ? 7 : 1;
-        const now = Date.now();
-        const meta = slot.category === "certs"
-          ? `${slot.title} • ${selState.platform} • ${selState.duration}`
-          : `${slot.title} • ${selState.platform} • ${selState.panel} • ${selState.duration}`;
-
-        userWallet.purchases = userWallet.purchases || [];
-        userWallet.purchases.unshift({
-          title: slot.title,
-          meta,
-          key: deliveredKey,
-          duration: selState.duration,
-          purchasedAt: now,
-          expiresAt: now + days * 86400000
-        });
-        await saveUserWalletToSupabase();
-        saveSlotsToStorage();
-        applySessionUI();
-        renderPanelCards();
-        if (!productsView.classList.contains("hidden")) renderProductsView();
-        closePanelSelector();
-
-        document.getElementById("deliveredMetaText").textContent = meta;
-        document.getElementById("deliveredKeyCode").textContent = deliveredKey;
-        document.getElementById("keyDeliveryModal").classList.remove("hidden");
-        document.getElementById("keyDeliveryModal").classList.add("flex");
+        return;
       }
+      if (currentSession.role === "guest" || !currentSession.uid || !sb) {
+        closePanelSelector(); showAuthScreen("login"); showToast("Please sign in to purchase securely."); return;
+      }
+      const slot = selState.slot;
+      const requestSignature = JSON.stringify({ id: slot.id, platform: slot.category === "certs" ? "iOS" : selState.platform, panel: slot.category === "certs" ? "Certificate" : selState.panel, duration: slot.category === "certs" ? "30 Days Warranty" : selState.duration });
+      if (selState.purchaseRequestSignature !== requestSignature) {
+        selState.purchaseRequestId = crypto.randomUUID();
+        selState.purchaseRequestSignature = requestSignature;
+      }
+      const requestId = selState.purchaseRequestId;
+      const args = {
+        p_request_id: requestId,
+        p_product_id: slot.id,
+        p_platform: slot.category === "certs" ? "iOS" : selState.platform,
+        p_panel_name: slot.category === "certs" ? "Certificate" : selState.panel,
+        p_duration: slot.category === "certs" ? "30 Days Warranty" : selState.duration
+      };
+      selNextBtn.disabled = true;
+      runHangTight("Processing secure order...", async () => {
+        try {
+          const { data, error } = await sb.rpc("purchase_store_key", args);
+          if (error) throw new Error(error.message || "Purchase could not be completed.");
+          if (!data || data.success !== true || !data.key) throw new Error("The server did not confirm this order. No key was delivered.");
+          if (Array.isArray(data.catalogItems)) {
+            panelSlots.length = 0; data.catalogItems.forEach(item => panelSlots.push(item));
+            try { localStorage.setItem("vortex_store_slots_v8", JSON.stringify(panelSlots)); } catch (storageError) {}
+          }
+          selState.purchaseRequestId = null;
+          selState.purchaseRequestSignature = null;
+          userWallet.balance = Number(data.newBalance || 0);
+          userWallet.purchases = Array.isArray(data.purchases) ? data.purchases : (userWallet.purchases || []);
+          try { localStorage.setItem("vortex_wallet", JSON.stringify(userWallet)); } catch (storageError) {}
+          applySessionUI(); renderPanelCards();
+          if (!productsView.classList.contains("hidden")) renderProductsView();
+          closePanelSelector();
+          document.getElementById("deliveredMetaText").textContent = String(data.meta || "");
+          document.getElementById("deliveredKeyCode").textContent = String(data.key);
+          document.getElementById("keyDeliveryModal").classList.remove("hidden");
+          document.getElementById("keyDeliveryModal").classList.add("flex");
+          showToast("Order confirmed • " + (data.buyerRole === "reseller" ? "Reseller" : "Customer") + " sale recorded.");
+        } catch (err) { showToast(err.message || "Secure purchase failed. Please try again."); }
+        finally { selNextBtn.disabled = false; }
+      });
     });
 
     // Hang Tight Loader + Fullscreen Auth View + Role Separation
@@ -2494,17 +2492,22 @@
       }
       const savedSess = localStorage.getItem("vortex_session");
       if (savedSess) currentSession = JSON.parse(savedSess);
+      // A browser-stored role is never proof of Owner authorization.
+      if (currentSession && currentSession.role === "owner") {
+        currentSession = { role: "guest", email: "" };
+        localStorage.removeItem("vortex_session");
+      }
     } catch (e) {}
 
     async function saveSlotsToStorage() {
       try { localStorage.setItem("vortex_store_slots_v8", JSON.stringify(panelSlots)); } catch (e) {}
-      if (sb) {
+      if (sb && currentSession.uid && currentSession.role === "owner") {
         try {
-          await sb.from("store_catalog").upsert({ id: 1, items: panelSlots, updated_at: new Date().toISOString() });
-        } catch (e) {}
+          const { error } = await sb.functions.invoke("owner-catalog", { body: { items: panelSlots } });
+          if (error) throw error;
+        } catch (e) { showToast("Catalog was not saved securely. Sign in with the configured Owner account."); }
       }
     }
-
     async function syncCatalogFromSupabase() {
       if (!sb) return;
       try {
@@ -2515,9 +2518,6 @@
           try { localStorage.setItem("vortex_store_slots_v8", JSON.stringify(panelSlots)); } catch (e) {}
           renderPanelCards();
           if (!productsView.classList.contains("hidden")) renderProductsView();
-        } else {
-          // Seed initial catalog once
-          await sb.from("store_catalog").upsert({ id: 1, items: panelSlots, updated_at: new Date().toISOString() });
         }
       } catch (e) {}
     }
@@ -2550,15 +2550,11 @@
       try { localStorage.setItem("vortex_wallet", JSON.stringify(userWallet)); } catch (e) {}
       if (sb && currentSession.uid) {
         try {
-          await sb.from("profiles").update({
-            balance: userWallet.balance || 0,
-            bio: userWallet.bio || "",
-            purchases: userWallet.purchases || []
-          }).eq("id", currentSession.uid);
-        } catch (e) {}
+          const { error } = await sb.from("profiles").update({ bio: userWallet.bio || "" }).eq("id", currentSession.uid);
+          if (error) throw error;
+        } catch (e) { showToast("Profile update could not be saved."); }
       }
     }
-
     function runHangTight(subtext, callback) {
       hangTightSub.textContent = subtext || "Loading...";
       hangTightBar.classList.remove("load-bar-fill");
@@ -3115,7 +3111,7 @@
         if (data && data.session && data.session.user && currentSession.role !== "owner") {
           const u = data.session.user;
           const uname = (u.user_metadata && u.user_metadata.username) || u.email;
-          currentSession = { role: "user", email: uname, uid: u.id };
+          currentSession = { role: u.app_metadata?.vortex_role === "owner" ? "owner" : "user", email: uname, uid: u.id };
           await loadUserWalletFromSupabase(u.id);
           applySessionUI();
         }
@@ -3253,14 +3249,13 @@
           }
           if (data && data.user) {
             try {
-              await sb.from("profiles").upsert({
+              await sb.from("profiles").insert({
                 id: data.user.id,
                 username,
                 email,
-                role: "member",
                 dealer_requested: dealerRequested,
                 referral_code: referral || null
-              }, { onConflict: "id" });
+              });
             } catch (err) {}
           }
           if (data && data.session) {
@@ -3370,7 +3365,6 @@
                 id: data.user.id,
                 username: pendingSignupData.username,
                 email: pendingSignupData.email,
-                role: "member",
                 dealer_requested: pendingSignupData.dealerRequested,
                 referral_code: pendingSignupData.referral || null
               });
@@ -3412,18 +3406,17 @@
           }
           const u = data.user;
           const uname = (u.user_metadata && u.user_metadata.username) || u.email;
-          currentSession = { role: "user", email: uname, uid: u.id };
+          currentSession = { role: u.app_metadata?.vortex_role === "owner" ? "owner" : "user", email: uname, uid: u.id };
           userWallet = { balance: 0, bio: "", purchases: [] };
           try {
             const { data: existingProf } = await sb.from("profiles").select("id").eq("id", u.id).maybeSingle();
             if (!existingProf) {
-              await sb.from("profiles").upsert({
+              await sb.from("profiles").insert({
                 id: u.id,
                 username: uname,
                 email: u.email,
-                role: "member",
                 dealer_requested: false
-              }, { onConflict: "id" });
+              });
             }
           } catch (err) {}
           await loadUserWalletFromSupabase(u.id);
@@ -3436,31 +3429,55 @@
       });
     });
 
-    // SHA-256 check so plaintext owner token is never visible in UI or plain code strings
-    async function verifyOwnerToken(input) {
-      const data = new TextEncoder().encode(input);
-      const hashBuf = await crypto.subtle.digest("SHA-256", data);
-      const hashHex = Array.from(new Uint8Array(hashBuf)).map(b => b.toString(16).padStart(2, "0")).join("");
-      return hashHex === "6fc86ce84cc6aa2c5606757b5b4044124a6cada9177882f2cd264653c0c7a4c6";
-    }
-
+    // Owner access is verified by the server. The token is never checked in browser code.
     ownerAuthForm.addEventListener("submit", async (e) => {
       e.preventDefault();
-      const pass = document.getElementById("ownerPassInput").value.trim();
-      const ok = await verifyOwnerToken(pass);
-      if (!ok) {
-        showToast("Access denied.");
+      const pass = document.getElementById("ownerPassInput").value;
+      if (!sb) {
+        showToast("Secure Owner service is unavailable.");
         return;
       }
-      document.getElementById("ownerPassInput").value = "";
-      secretOwnerGate.classList.add("hidden");
-      secretOwnerGate.classList.remove("flex");
-      runHangTight("Unlocking Owner Studio...", () => {
-        currentSession = { role: "owner", email: "owner@vortexstore.io" };
+      const submitBtn = ownerAuthForm.querySelector('button[type="submit"]');
+      if (submitBtn) submitBtn.disabled = true;
+      try {
+        const { data, error } = await sb.functions.invoke("owner-auth", {
+          body: { token: pass }
+        });
+        if (error || !data?.success || !data?.tokenHash) {
+          let message = data?.error || "";
+          try {
+            if (!message && error?.context?.json) {
+              const payload = await error.context.json();
+              message = payload?.error || "";
+            }
+          } catch (_parseError) {}
+          throw new Error(message || "Owner verification failed.");
+        }
+
+        const { data: authData, error: authError } = await sb.auth.verifyOtp({
+          token_hash: data.tokenHash,
+          type: "magiclink"
+        });
+        if (authError) throw new Error("Secure Owner session could not be started. Please try again.");
+        const owner = authData?.user || authData?.session?.user;
+        if (!owner || owner.app_metadata?.vortex_role !== "owner") {
+          throw new Error("Owner authorization could not be confirmed.");
+        }
+
+        document.getElementById("ownerPassInput").value = "";
+        secretOwnerGate.classList.add("hidden");
+        secretOwnerGate.classList.remove("flex");
+        currentSession = { role: "owner", email: "owner@vortexstore.io", uid: owner.id };
+        await loadUserWalletFromSupabase(owner.id);
         applySessionUI();
         showStoreScreen(false, true);
         showToast("Owner Studio Unlocked!");
-      });
+      } catch (err) {
+        showToast(err.message || "Owner verification failed.");
+      } finally {
+        document.getElementById("ownerPassInput").value = "";
+        if (submitBtn) submitBtn.disabled = false;
+      }
     });
 
     logoutBtn.addEventListener("click", () => {
@@ -3547,76 +3564,18 @@
       copyTextSafely(addr, `${activeCryptoNet} wallet address copied!`);
     });
 
-    async function verifyCryptoTxOnChain(net, txid) {
-      if (net === "TRC20") {
-        if (!/^[a-fA-F0-9]{64}$/.test(txid)) {
-          throw new Error("Invalid TRC20 TXID format (must be 64 hex characters).");
-        }
-        const res = await fetch(`https://apilist.tronscanapi.com/api/transaction-info?hash=${txid}`);
-        if (!res.ok) throw new Error("Unable to reach Tron blockchain explorer.");
-        const data = await res.json();
-        if (!data || !data.confirmed || data.contractRet !== "SUCCESS") {
-          throw new Error("Transaction not found or not confirmed yet on TRON.");
-        }
-        const transfers = data.trc20TransferInfo || [];
-        const match = transfers.find(t =>
-          t.contract_address === "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t" &&
-          t.to_address === STORE_WALLETS.TRC20
-        );
-        if (!match) {
-          throw new Error("No USDT transfer to our TRC20 address found in this TXID.");
-        }
-        const amt = parseFloat(match.amount_str || "0") / 1e6;
-        if (amt < 1) {
-          throw new Error(`Deposit ($${amt.toFixed(2)}) is below the $1.00 minimum.`);
-        }
-        return amt;
-      } else {
-        if (!/^0x[a-fA-F0-9]{64}$/.test(txid)) {
-          throw new Error("Invalid BEP20 TXID format (must start with 0x + 64 hex chars).");
-        }
-        const res = await fetch("https://bsc-dataseed.binance.org/", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "eth_getTransactionReceipt", params: [txid] })
-        });
-        if (!res.ok) throw new Error("Unable to reach BNB Smart Chain RPC.");
-        const json = await res.json();
-        const receipt = json && json.result;
-        if (!receipt || receipt.status !== "0x1") {
-          throw new Error("Transaction not found or failed on BNB Smart Chain.");
-        }
-        const USDT_BSC = "0x55d398326f99059ff775485246999027b3197955";
-        const TRANSFER_TOPIC = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef";
-        const targetPadded = "0x" + STORE_WALLETS.BEP20.toLowerCase().replace("0x", "").padStart(64, "0");
-        const log = (receipt.logs || []).find(l =>
-          l.address && l.address.toLowerCase() === USDT_BSC &&
-          l.topics && l.topics[0] === TRANSFER_TOPIC &&
-          l.topics[2] && l.topics[2].toLowerCase() === targetPadded
-        );
-        if (!log) {
-          throw new Error("No USDT transfer to our BEP20 address found in this TXID.");
-        }
-        const rawWei = BigInt(log.data);
-        const amt = Number(rawWei) / 1e18;
-        if (amt < 1) {
-          throw new Error(`Deposit ($${amt.toFixed(2)}) is below the $1.00 minimum.`);
-        }
-        return amt;
-      }
-    }
-
     let isVerifyingDeposit = false;
     document.getElementById("cryptoDepositForm").addEventListener("submit", async (e) => {
       e.preventDefault();
       if (isVerifyingDeposit) return;
-      const txid = document.getElementById("txidInput").value.trim();
-      const txNorm = txid.toLowerCase();
 
-      let usedTxids = [];
-      try { usedTxids = JSON.parse(localStorage.getItem("vortex_used_txids") || "[]"); } catch (err) {}
-      if (usedTxids.includes(txNorm)) {
-        showToast("This TXID has already been claimed!");
+      const txid = document.getElementById("txidInput").value.trim();
+      if (!sb) {
+        showToast("Secure deposit service is unavailable. Please try again later.");
+        return;
+      }
+      if (!currentSession.uid) {
+        showToast("Please sign in before submitting a deposit.");
         return;
       }
 
@@ -3624,48 +3583,45 @@
       const verifyBtn = document.getElementById("verifyDepositBtn");
       verifyBtn.disabled = true;
 
-      runHangTight(`Verifying ${activeCryptoNet} transaction on-chain...`, async () => {
+      runHangTight(`Securely verifying ${activeCryptoNet} transaction...`, async () => {
         try {
-          // 1. Check Supabase global deposits table if available to prevent cross-device TXID reuse
-          if (sb) {
+          const { data, error } = await sb.functions.invoke("verify-deposit", {
+            body: { network: activeCryptoNet, txid }
+          });
+
+          if (error) {
+            let serverMessage = "";
             try {
-              const { data: existing } = await sb.from("deposits").select("txid").eq("txid", txNorm).maybeSingle();
-              if (existing) {
-                throw new Error("This TXID was already claimed on another session!");
+              if (error.context && typeof error.context.json === "function") {
+                const payload = await error.context.json();
+                serverMessage = payload && payload.error ? payload.error : "";
               }
-            } catch (dbErr) {
-              if (dbErr.message && dbErr.message.includes("already claimed")) throw dbErr;
-            }
+            } catch (parseError) {}
+            throw new Error(serverMessage || error.message || "Secure deposit verification failed.");
           }
 
-          // 2. Verify real blockchain transaction, official USDT contract, exact receiver address, & >= $1.00
-          const verifiedAmt = await verifyCryptoTxOnChain(activeCryptoNet, txid);
-
-          // 3. Record TXID globally in Supabase + locally
-          if (sb && currentSession.uid) {
-            try {
-              const { error: insErr } = await sb.from("deposits").insert({
-                txid: txNorm,
-                user_id: currentSession.uid,
-                network: activeCryptoNet,
-                amount: verifiedAmt
-              });
-              if (insErr && insErr.code === "23505") {
-                throw new Error("This TXID has already been claimed!");
-              }
-            } catch (insCatch) {
-              if (insCatch.message && insCatch.message.includes("already been claimed")) throw insCatch;
-            }
+          if (!data || data.success !== true || !Number.isFinite(Number(data.creditedAmount))) {
+            throw new Error("The server did not confirm this deposit. No balance was changed.");
           }
 
-          usedTxids.push(txNorm);
-          try { localStorage.setItem("vortex_used_txids", JSON.stringify(usedTxids)); } catch (err) {}
-          userWallet.balance = (userWallet.balance || 0) + verifiedAmt;
-          await saveUserWalletToSupabase();
+          const verifiedAmt = Number(data.creditedAmount);
+          const txNorm = String(data.txid || txid).toLowerCase();
+          let usedTxids = [];
+          try { usedTxids = JSON.parse(localStorage.getItem("vortex_used_txids") || "[]"); } catch (storageError) {}
+          if (!usedTxids.includes(txNorm)) usedTxids.push(txNorm);
+          try { localStorage.setItem("vortex_used_txids", JSON.stringify(usedTxids)); } catch (storageError) {}
+
+          if (data.newBalance !== null && data.newBalance !== undefined) {
+            userWallet.balance = Number(data.newBalance);
+          } else {
+            await loadUserWalletFromSupabase(currentSession.uid);
+          }
+          try { localStorage.setItem("vortex_wallet", JSON.stringify(userWallet)); } catch (storageError) {}
+
           applySessionUI();
-          document.getElementById("balanceViewCurrent").textContent = `$${userWallet.balance.toFixed(2)}`;
+          document.getElementById("balanceViewCurrent").textContent = `$${Number(userWallet.balance || 0).toFixed(2)}`;
           document.getElementById("txidInput").value = "";
-          showToast(`Verified! +$${verifiedAmt.toFixed(2)} USDT added in real time!`);
+          showToast(`Verified! +$${verifiedAmt.toFixed(2)} USDT credited securely.`);
         } catch (err) {
           showToast(err.message || "Verification failed. Check TXID & network.");
         } finally {
@@ -3935,7 +3891,8 @@
       { btn: document.getElementById("studioTabEditGame"), form: document.getElementById("ownerEditForm") },
       { btn: document.getElementById("studioTabNewGame"), form: document.getElementById("addNewGameForm") },
       { btn: document.getElementById("studioTabManageGames"), form: document.getElementById("manageGamesPanel") },
-      { btn: document.getElementById("studioTabResellers"), form: document.getElementById("resellersPanel") }
+      { btn: document.getElementById("studioTabResellers"), form: document.getElementById("resellersPanel") },
+      { btn: document.getElementById("studioTabSales"), form: document.getElementById("salesLedgerPanel") }
     ];
 
     function goToResellerApply() {
@@ -3961,8 +3918,7 @@
       e.preventDefault();
       const tg = document.getElementById("resellerTgInput").value.trim();
       userWallet.dealerRequested = true;
-      userWallet.bio = userWallet.bio || `Telegram: ${tg}`;
-      await saveUserWalletToSupabase();
+      // Telegram contact is stored separately by request_vortex_reseller, never in wallet bio.
       if (sb) {
         try {
           let uid = currentSession.uid;
@@ -3976,14 +3932,8 @@
             }
           }
           if (uid) {
-            await sb.from("profiles").upsert({
-              id: uid,
-              username: (currentSession.email || "user").split("@")[0],
-              email: uEmail || currentSession.email || "user@vortexstore.io",
-              role: "member",
-              dealer_requested: true,
-              bio: `Telegram: ${tg}`
-            }, { onConflict: "id" });
+            const { error } = await sb.rpc("request_vortex_reseller", { p_telegram: tg });
+            if (error) throw error;
           }
         } catch (err) {}
       }
@@ -4002,7 +3952,7 @@
       }
       list.innerHTML = `<div class="text-xs text-slate-400 p-4 text-center">Loading users...</div>`;
       try {
-        const { data, error } = await sb.from("profiles").select("id, username, email, role, dealer_requested, bio").order("created_at", { ascending: false });
+        const { data, error } = await sb.from("profiles").select("id, username, email, role, dealer_requested, bio, telegram_username").order("created_at", { ascending: false });
         if (error) {
           list.innerHTML = `<div class="text-xs text-red-400 p-4 text-center">Database error: ${error.message}</div>`;
           return;
@@ -4026,7 +3976,7 @@
                   <span class="font-display text-sm font-bold text-white truncate">${u.username || u.email}</span>
                   ${statusTag}
                 </div>
-                <div class="text-[11px] text-slate-400 truncate">${u.email} ${u.bio ? '• ' + u.bio : ''}</div>
+                <div class="text-[11px] text-slate-400 truncate">${u.email} ${u.telegram_username ? '• Telegram: ' + u.telegram_username : ''} ${u.bio ? '• Wallet: ' + u.bio : ''}</div>
               </div>
               <button type="button" data-res-uid="${u.id}" data-res-next="${isRes ? 'member' : 'dealer'}" class="toggle-reseller-btn btn-premium ${isRes ? 'btn-glass text-red-400' : 'btn-primary-glow'} px-3 py-1.5 text-[11px] shrink-0">
                 ${isRes ? 'Revoke' : 'Approve'}
@@ -4040,10 +3990,11 @@
             const uid = btn.getAttribute("data-res-uid");
             const nextRole = btn.getAttribute("data-res-next");
             try {
-              await sb.from("profiles").update({
-                role: nextRole,
-                dealer_requested: false
-              }).eq("id", uid);
+              const { error } = await sb.rpc("set_vortex_reseller_role", {
+                p_user_id: uid,
+                p_role: nextRole
+              });
+              if (error) throw error;
               showToast(nextRole === "dealer" ? "Reseller approved!" : "Reseller access revoked.");
               loadResellersList();
             } catch (err) {
@@ -4056,6 +4007,70 @@
       }
     }
     document.getElementById("refreshResellersBtn").addEventListener("click", loadResellersList);
+
+    let ownerSalesOffset = 0;
+    let ownerSalesRows = [];
+    async function loadOwnerSalesLedger(loadMore = false) {
+      const list = document.getElementById("salesLedgerList");
+      const stats = document.getElementById("salesLedgerStats");
+      if (!sb || !currentSession.uid) {
+        list.innerHTML = "<div class=\"rounded-xl border border-amber-400/20 bg-amber-500/5 p-5 text-center text-xs text-amber-200\">Sign in with the Supabase Owner account to view protected sales records.</div>";
+        return;
+      }
+      if (!loadMore) { ownerSalesOffset = 0; ownerSalesRows = []; }
+      list.innerHTML = "<div class=\"rounded-xl border border-white/10 bg-black/30 p-5 text-center text-xs text-slate-400\">Loading secure sales ledger...</div>";
+      try {
+        const result = await sb.from("store_orders")
+          .select("id,buyer_username,buyer_email,buyer_role,product_title,product_meta,amount,status,created_at,delivered_key")
+          .order("created_at", { ascending: false })
+          .range(ownerSalesOffset, ownerSalesOffset + 199);
+        if (result.error) throw result.error;
+        const pageRows = result.data || [];
+        ownerSalesRows = ownerSalesRows.concat(pageRows);
+        ownerSalesOffset += pageRows.length;
+        const rows = ownerSalesRows;
+        document.getElementById("loadOlderSalesBtn").classList.toggle("hidden", pageRows.length < 200);
+        const total = rows.reduce((sum, row) => sum + Number(row.amount || 0), 0);
+        const resellerCount = rows.filter(row => row.buyer_role === "reseller").length;
+        const customerCount = rows.length - resellerCount;
+        stats.innerHTML = [
+          ["LOADED SALES", "$" + total.toFixed(2)],
+          ["CUSTOMERS", String(customerCount)],
+          ["RESELLERS", String(resellerCount)]
+        ].map(item => "<div class=\"rounded-xl border border-white/10 bg-black/30 p-2.5\"><div class=\"text-[9px] tracking-wider text-slate-500\">" + item[0] + "</div><div class=\"mt-1 text-sm font-bold text-white\">" + item[1] + "</div></div>").join("");
+        if (!rows.length) {
+          list.innerHTML = "<div class=\"rounded-xl border border-white/10 bg-black/30 p-7 text-center text-xs text-slate-400\">No sales yet. Every successful order will appear here automatically.</div>";
+          return;
+        }
+        const esc = value => String(value ?? "").replace(/[&<>"']/g, ch => ({
+          "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;"
+        }[ch]));
+        list.innerHTML = rows.map(row => {
+          const reseller = row.buyer_role === "reseller";
+          const badge = reseller
+            ? "<span class=\"rounded-full border border-amber-400/30 bg-amber-500/10 px-2 py-1 text-[9px] font-bold text-amber-300 animate-pulse\">RESELLER SALE</span>"
+            : "<span class=\"rounded-full border border-sky-400/30 bg-sky-500/10 px-2 py-1 text-[9px] font-bold text-sky-300\">CUSTOMER SALE</span>";
+          return "<article class=\"step-animate rounded-2xl border border-white/10 bg-black/35 p-3.5 space-y-2\">" +
+            "<div class=\"flex items-center justify-between gap-2\"><div class=\"min-w-0\"><div class=\"truncate text-xs font-bold text-white\">" + esc(row.buyer_username) + "</div><div class=\"truncate text-[10px] text-slate-500\">" + esc(row.buyer_email) + "</div></div>" + badge + "</div>" +
+            "<div class=\"flex items-center justify-between gap-2\"><div class=\"min-w-0\"><div class=\"truncate text-xs font-semibold text-white\">" + esc(row.product_title) + "</div><div class=\"text-[10px] text-slate-400\">" + esc(row.product_meta) + "</div></div><div class=\"shrink-0 text-right\"><div class=\"text-sm font-extrabold text-emerald-300\">$" + Number(row.amount).toFixed(2) + "</div><div class=\"text-[9px] uppercase text-emerald-400\">" + esc(row.status) + "</div></div></div>" +
+            "<div class=\"flex items-center justify-between gap-2 border-t border-white/5 pt-2 text-[10px] text-slate-500\"><span>" + new Date(row.created_at).toLocaleString() + "</span><span class=\"font-mono-code\">#" + esc(String(row.id).slice(0,8).toUpperCase()) + "</span></div>" +
+            "<div class=\"flex items-center justify-between gap-2 rounded-lg border border-white/5 bg-white/[0.03] px-2.5 py-2\"><span class=\"truncate font-mono-code text-[10px] text-accent\">" + esc(row.delivered_key) + "</span><button type=\"button\" data-copy-sale=\"" + esc(row.id) + "\" class=\"btn-premium btn-glass px-2 py-1 text-[10px]\">Copy key</button></div></article>";
+        }).join("");
+        list.querySelectorAll("[data-copy-sale]").forEach(button => {
+          button.addEventListener("click", () => {
+            const row = rows.find(item => item.id === button.getAttribute("data-copy-sale"));
+            if (row) copyTextSafely(row.delivered_key, "Order key copied!");
+          });
+        });
+        lucide.createIcons();
+      } catch (error) {
+        list.innerHTML = "<div class=\"rounded-xl border border-red-400/20 bg-red-500/5 p-5 text-center text-xs text-red-300\">Sales ledger could not load. Confirm the signed-in account has the Owner app_metadata permission.</div>";
+      }
+    }
+    document.getElementById("studioTabSales").addEventListener("click", loadOwnerSalesLedger);
+    document.getElementById("refreshSalesLedgerBtn").addEventListener("click", loadOwnerSalesLedger);
+    document.getElementById("loadOlderSalesBtn").addEventListener("click", () => loadOwnerSalesLedger(true));
+
     document.getElementById("studioTabResellers").addEventListener("click", loadResellersList);
 
     let pendingDeleteGameId = null;
@@ -4233,6 +4248,202 @@
       }
     });
 
+    applySessionUI();
+
+    // Copy Key Button
+    document.getElementById("copyKeyBtn").addEventListener("click", () => {
+      const key = document.getElementById("sampleKeyText").textContent;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(key).catch(() => {});
+      } else {
+        const ta = document.createElement("textarea");
+        ta.value = key;
+        document.body.appendChild(ta);
+        ta.select();
+        try { document.execCommand("copy"); } catch (e) {}
+        document.body.removeChild(ta);
+      }
+      showToast("Sample key copied to clipboard!");
+    });
+
+    // FAQ Accordion
+    document.querySelectorAll(".faq-trigger").forEach(trigger => {
+      trigger.addEventListener("click", () => {
+        const item = trigger.closest(".faq-item");
+        const wasOpen = item.classList.contains("open");
+        document.querySelectorAll(".faq-item").forEach(i => i.classList.remove("open"));
+        if (!wasOpen) item.classList.add("open");
+      });
+    });
+
+    // Premium Button Ripple Effect
+    document.addEventListener("click", (e) => {
+      const btn = e.target.closest(".btn-premium");
+      if (!btn) return;
+      const rect = btn.getBoundingClientRect();
+      const circle = document.createElement("span");
+      const size = Math.max(rect.width, rect.height);
+      circle.style.width = circle.style.height = `${size}px`;
+      circle.style.left = `${e.clientX - rect.left - size / 2}px`;
+      circle.style.top = `${e.clientY - rect.top - size / 2}px`;
+      circle.className = "ripple-circle";
+      btn.appendChild(circle);
+      setTimeout(() => circle.remove(), 550);
+    });
+
+    // Scroll Progress Bar
+    const scrollProgress = document.getElementById("scrollProgress");
+    window.addEventListener("scroll", () => {
+      const docHeight = document.documentElement.scrollHeight - window.innerHeight;
+      const pct = docHeight > 0 ? (window.scrollY / docHeight) * 100 : 0;
+      scrollProgress.style.width = `${Math.min(100, Math.max(0, pct))}%`;
+    }, { passive: true });
+
+    // Color Theme Engine
+    function hexToRgb(hex) {
+      const clean = hex.replace("#", "");
+      const num = parseInt(clean, 16);
+      return [(num >> 16) & 255, (num >> 8) & 255, num & 255];
+    }
+
+    function adjustHex(hex, amount) {
+      const [r, g, b] = hexToRgb(hex);
+      const clamp = (v) => Math.max(0, Math.min(255, v + amount));
+      return "#" + [clamp(r), clamp(g), clamp(b)].map(v => v.toString(16).padStart(2, "0")).join("");
+    }
+
+    let currentParticleRgb = "59, 130, 246";
+
+    function applyThemeColor(accent, bright, deep) {
+      const root = document.documentElement;
+      const [r, g, b] = hexToRgb(accent);
+      const [br, bg, bb] = hexToRgb(bright);
+      root.style.setProperty("--accent", accent);
+      root.style.setProperty("--accent-bright", bright);
+      root.style.setProperty("--accent-deep", deep);
+      root.style.setProperty("--accent-rgb", `${r}, ${g}, ${b}`);
+      root.style.setProperty("--accent-bright-rgb", `${br}, ${bg}, ${bb}`);
+      currentParticleRgb = `${br}, ${bg}, ${bb}`;
+      try {
+        localStorage.setItem("vortex_theme_color", JSON.stringify({ accent, bright, deep }));
+      } catch (e) {}
+    }
+
+    const swatches = document.querySelectorAll(".color-swatch");
+    const customPicker = document.getElementById("customColorPicker");
+
+    swatches.forEach(swatch => {
+      swatch.addEventListener("click", () => {
+        swatches.forEach(s => s.classList.remove("active"));
+        swatch.classList.add("active");
+        const accent = swatch.dataset.color;
+        const bright = swatch.dataset.bright;
+        const deep = swatch.dataset.deep;
+        customPicker.value = accent;
+        applyThemeColor(accent, bright, deep);
+        showToast(`Theme switched to ${swatch.title}`);
+      });
+    });
+
+    customPicker.addEventListener("input", (e) => {
+      swatches.forEach(s => s.classList.remove("active"));
+      const accent = e.target.value;
+      const bright = adjustHex(accent, 38);
+      const deep = adjustHex(accent, -45);
+      applyThemeColor(accent, bright, deep);
+    });
+
+    const presetColors = Array.from(swatches);
+    let colorCycleIdx = 0;
+    document.getElementById("heroQuickColorBtn").addEventListener("click", () => {
+      colorCycleIdx = (colorCycleIdx + 1) % presetColors.length;
+      presetColors[colorCycleIdx].click();
+    });
+
+    try {
+      const saved = localStorage.getItem("vortex_theme_color");
+      if (saved) {
+        const { accent, bright, deep } = JSON.parse(saved);
+        applyThemeColor(accent, bright, deep);
+        customPicker.value = accent;
+        swatches.forEach(s => {
+          s.classList.toggle("active", s.dataset.color.toLowerCase() === accent.toLowerCase());
+        });
+      }
+    } catch (e) {}
+
+    // Animated Counters
+    document.querySelectorAll(".counter").forEach(el => {
+      const target = parseInt(el.dataset.target, 10);
+      let current = 0;
+      const step = Math.ceil(target / 45);
+      const timer = setInterval(() => {
+        current += step;
+        if (current >= target) {
+          el.textContent = target.toLocaleString();
+          clearInterval(timer);
+        } else {
+          el.textContent = current.toLocaleString();
+        }
+      }, 24);
+    });
+
+    // Particle Canvas
+    const canvas = document.getElementById("bgCanvas");
+    const ctx = canvas.getContext("2d");
+    let width = (canvas.width = window.innerWidth);
+    let height = (canvas.height = window.innerHeight);
+
+    const particleCount = window.innerWidth < 768 ? 35 : 80;
+    const particles = Array.from({ length: particleCount }, () => ({
+      x: Math.random() * width,
+      y: Math.random() * height,
+      r: Math.random() * 1.8 + 0.5,
+      vx: (Math.random() - 0.5) * 0.35,
+      vy: (Math.random() - 0.5) * 0.35,
+      alpha: Math.random() * 0.65 + 0.2,
+      tinted: Math.random() > 0.5
+    }));
+
+    window.addEventListener("resize", () => {
+      width = canvas.width = window.innerWidth;
+      height = canvas.height = window.innerHeight;
+    });
+
+    function animateCanvas() {
+      ctx.clearRect(0, 0, width, height);
+      for (const p of particles) {
+        p.x += p.vx;
+        p.y += p.vy;
+        if (p.x < 0) p.x = width;
+        if (p.x > width) p.x = 0;
+        if (p.y < 0) p.y = height;
+        if (p.y > height) p.y = 0;
+
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+        ctx.fillStyle = p.tinted
+          ? `rgba(${currentParticleRgb}, ${p.alpha})`
+          : `rgba(255, 255, 255, ${p.alpha * 0.65})`;
+        ctx.fill();
+      }
+      requestAnimationFrame(animateCanvas);
+    }
+    animateCanvas();
+
+    // Init
+    renderPanelCards();
+    observeScrollElements();
+  </script>
+</body>
+</html> + Number(row.amount).toFixed(2) + '</div><div class="text-[9px] uppercase text-emerald-400">' + esc(row.status) + '</div></div></div><div class="flex items-center justify-between gap-2 border-t border-white/5 pt-2 text-[10px] text-slate-500"><span>' + new Date(row.created_at).toLocaleString() + '</span><span class="font-mono-code">#' + esc(String(row.id).slice(0,8).toUpperCase()) + '</span></div><div class="flex items-center justify-between gap-2 rounded-lg border border-white/5 bg-white/[0.03] px-2.5 py-2"><span class="truncate font-mono-code text-[10px] text-accent">' + esc(row.delivered_key) + '</span><button type="button" data-copy-sale="' + esc(row.id) + '" class="btn-premium btn-glass px-2 py-1 text-[10px]">Copy key</button></div></article>';
+        }).join("");
+        list.querySelectorAll("[data-copy-sale]").forEach(button => button.addEventListener("click", () => { const row = rows.find(item => item.id === button.getAttribute("data-copy-sale")); if (row) copyTextSafely(row.delivered_key, "Order key copied!"); }));
+        lucide.createIcons();
+      } catch (error) {
+        list.innerHTML = '<div class="rounded-xl border border-red-400/20 bg-red-500/5 p-5 text-center text-xs text-red-300">Sales ledger could not load. Confirm the signed-in account has the Owner app_metadata permission.</div>';
+      }
+    }
     applySessionUI();
 
     // Copy Key Button
