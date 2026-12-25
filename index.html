@@ -2492,6 +2492,11 @@
       }
       const savedSess = localStorage.getItem("vortex_session");
       if (savedSess) currentSession = JSON.parse(savedSess);
+      // A browser-stored role is never proof of Owner authorization.
+      if (currentSession && currentSession.role === "owner") {
+        currentSession = { role: "guest", email: "" };
+        localStorage.removeItem("vortex_session");
+      }
     } catch (e) {}
 
     async function saveSlotsToStorage() {
@@ -3913,8 +3918,7 @@
       e.preventDefault();
       const tg = document.getElementById("resellerTgInput").value.trim();
       userWallet.dealerRequested = true;
-      userWallet.bio = userWallet.bio || `Telegram: ${tg}`;
-      await saveUserWalletToSupabase();
+      // Telegram contact is stored separately by request_vortex_reseller, never in wallet bio.
       if (sb) {
         try {
           let uid = currentSession.uid;
