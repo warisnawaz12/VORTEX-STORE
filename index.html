@@ -1755,15 +1755,24 @@
       </div>
 
       <!-- Studio Tabs -->
-      <div class="grid grid-cols-2 sm:grid-cols-6 gap-2 mb-5">
+      <div class="grid grid-cols-2 sm:grid-cols-7 gap-2 mb-5">
         <button type="button" id="studioTabManageKeys" class="btn-premium btn-primary-glow py-2 text-[11px]">Manage Keys</button>
         <button type="button" id="studioTabAddPanel" class="btn-premium btn-glass py-2 text-[11px]">Add Panel</button>
         <button type="button" id="studioTabEditGame" class="btn-premium btn-glass py-2 text-[11px]">Edit Prices</button>
         <button type="button" id="studioTabNewGame" class="btn-premium btn-glass py-2 text-[11px]">Add Game</button>
         <button type="button" id="studioTabManageGames" class="btn-premium btn-glass py-2 text-[11px]">Delete Game</button>
         <button type="button" id="studioTabResellers" class="btn-premium btn-glass py-2 text-[11px]">Resellers</button>
+        <button type="button" id="studioTabSales" class="btn-premium btn-glass py-2 text-[11px]"><i data-lucide="receipt-text" class="inline h-3 w-3 mr-1"></i>Sales Ledger</button>
       </div>
 
+      <div id="salesLedgerPanel" class="hidden space-y-4">
+        <div class="rounded-2xl border border-amber-400/20 bg-amber-500/5 p-4">
+          <div class="flex items-center gap-2"><i data-lucide="chart-no-axes-combined" class="h-5 w-5 text-amber-300"></i><div><div class="text-sm font-bold text-white">Store Sales Ledger</div><div class="text-[11px] text-slate-400">Every fulfilled key sale • customer & reseller tracking</div></div></div>
+          <div id="salesLedgerStats" class="mt-3 grid grid-cols-3 gap-2"></div>
+        </div>
+        <div class="flex items-center justify-between gap-2"><div class="text-xs font-semibold text-white">Recent Orders</div><button type="button" id="refreshSalesLedgerBtn" class="btn-premium btn-glass px-3 py-1.5 text-[11px]">Refresh</button></div>
+        <div id="salesLedgerList" class="space-y-2"><div class="rounded-xl border border-white/10 bg-black/30 p-5 text-center text-xs text-slate-400">Open Sales Ledger to load secure order records.</div></div>
+      </div>
       <!-- Tab 0: Real Key Inventory Manager -->
       <form id="manageKeysForm" class="space-y-4">
         <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
@@ -2387,66 +2396,46 @@
       if (selState.step < 3) {
         if (selState.step === 2) {
           const valid = (selState.slot.panels || []).some(p => (typeof p === "string" ? "iOS" : p.platform) === selState.platform);
-          if (!valid) {
-            showToast(`No ${selState.platform} panels available yet.`);
-            return;
-          }
+          if (!valid) { showToast(`No ${selState.platform} panels available yet.`); return; }
         }
         selState.step = (selState.slot.category === "certs" && selState.step === 1) ? 3 : selState.step + 1;
         renderSelectorStep();
-      } else {
-        if (currentSession.role === "guest") {
-          closePanelSelector();
-          showAuthScreen("login");
-          showToast("Please Sign In or Register first to buy a key.");
-          return;
-        }
-        const slot = selState.slot;
-        const pKey = makePoolKey(slot, selState.platform, selState.panel);
-        const pool = (slot.keyPool && slot.keyPool[pKey] && slot.keyPool[pKey][selState.duration]) || [];
-        if (pool.length === 0) {
-          showToast(`Out of stock for ${selState.duration}!`);
-          return;
-        }
-        const priceStr = getEffectivePrice(slot, selState.duration);
-        const priceNum = parsePriceNum(priceStr);
-        if (priceNum > 0 && (userWallet.balance || 0) < priceNum) {
-          showToast(`Insufficient balance ($${(userWallet.balance || 0).toFixed(2)}). Top up $${priceNum.toFixed(2)} first!`);
-          return;
-        }
-
-        // Deduct balance, pop real key, save purchase with expiry timestamp!
-        if (priceNum > 0) {
-          userWallet.balance = Math.max(0, (userWallet.balance || 0) - priceNum);
-        }
-        const deliveredKey = pool.shift();
-        const days = selState.duration.includes("30") ? 30 : selState.duration.includes("7") ? 7 : 1;
-        const now = Date.now();
-        const meta = slot.category === "certs"
-          ? `${slot.title} • ${selState.platform} • ${selState.duration}`
-          : `${slot.title} • ${selState.platform} • ${selState.panel} • ${selState.duration}`;
-
-        userWallet.purchases = userWallet.purchases || [];
-        userWallet.purchases.unshift({
-          title: slot.title,
-          meta,
-          key: deliveredKey,
-          duration: selState.duration,
-          purchasedAt: now,
-          expiresAt: now + days * 86400000
-        });
-        await saveUserWalletToSupabase();
-        saveSlotsToStorage();
-        applySessionUI();
-        renderPanelCards();
-        if (!productsView.classList.contains("hidden")) renderProductsView();
-        closePanelSelector();
-
-        document.getElementById("deliveredMetaText").textContent = meta;
-        document.getElementById("deliveredKeyCode").textContent = deliveredKey;
-        document.getElementById("keyDeliveryModal").classList.remove("hidden");
-        document.getElementById("keyDeliveryModal").classList.add("flex");
+        return;
       }
+      if (currentSession.role === "guest" || !currentSession.uid || !sb) {
+        closePanelSelector(); showAuthScreen("login"); showToast("Please sign in to purchase securely."); return;
+      }
+      const slot = selState.slot;
+      const args = {
+        p_product_id: slot.id,
+        p_platform: slot.category === "certs" ? "iOS" : selState.platform,
+        p_panel_name: slot.category === "certs" ? "Certificate" : selState.panel,
+        p_duration: slot.category === "certs" ? "30 Days Warranty" : selState.duration
+      };
+      selNextBtn.disabled = true;
+      runHangTight("Processing secure order...", async () => {
+        try {
+          const { data, error } = await sb.rpc("purchase_store_key", args);
+          if (error) throw new Error(error.message || "Purchase could not be completed.");
+          if (!data || data.success !== true || !data.key) throw new Error("The server did not confirm this order. No key was delivered.");
+          if (Array.isArray(data.catalogItems)) {
+            panelSlots.length = 0; data.catalogItems.forEach(item => panelSlots.push(item));
+            try { localStorage.setItem("vortex_store_slots_v8", JSON.stringify(panelSlots)); } catch (storageError) {}
+          }
+          userWallet.balance = Number(data.newBalance || 0);
+          userWallet.purchases = Array.isArray(data.purchases) ? data.purchases : (userWallet.purchases || []);
+          try { localStorage.setItem("vortex_wallet", JSON.stringify(userWallet)); } catch (storageError) {}
+          applySessionUI(); renderPanelCards();
+          if (!productsView.classList.contains("hidden")) renderProductsView();
+          closePanelSelector();
+          document.getElementById("deliveredMetaText").textContent = String(data.meta || "");
+          document.getElementById("deliveredKeyCode").textContent = String(data.key);
+          document.getElementById("keyDeliveryModal").classList.remove("hidden");
+          document.getElementById("keyDeliveryModal").classList.add("flex");
+          showToast("Order confirmed • " + (data.buyerRole === "reseller" ? "Reseller" : "Customer") + " sale recorded.");
+        } catch (err) { showToast(err.message || "Secure purchase failed. Please try again."); }
+        finally { selNextBtn.disabled = false; }
+      });
     });
 
     // Hang Tight Loader + Fullscreen Auth View + Role Separation
@@ -3874,7 +3863,8 @@
       { btn: document.getElementById("studioTabEditGame"), form: document.getElementById("ownerEditForm") },
       { btn: document.getElementById("studioTabNewGame"), form: document.getElementById("addNewGameForm") },
       { btn: document.getElementById("studioTabManageGames"), form: document.getElementById("manageGamesPanel") },
-      { btn: document.getElementById("studioTabResellers"), form: document.getElementById("resellersPanel") }
+      { btn: document.getElementById("studioTabResellers"), form: document.getElementById("resellersPanel") },
+      { btn: document.getElementById("studioTabSales"), form: document.getElementById("salesLedgerPanel") }
     ];
 
     function goToResellerApply() {
