@@ -53,8 +53,7 @@ create policy "Update own bio only" on public.profiles
 for update to authenticated using (auth.uid() = id) with check (auth.uid() = id);
 create policy "Insert own profile" on public.profiles
 for insert to authenticated with check (auth.uid() = id);
-revoke all on public.profiles from anon;
-revoke update on public.profiles from authenticated;
+revoke all on public.profiles from public, anon, authenticated;
 grant select on public.profiles to authenticated;
 grant insert (id, username, email, dealer_requested, referral_code, bio) on public.profiles to authenticated;
 grant update (bio) on public.profiles to authenticated;
@@ -150,7 +149,11 @@ begin
     if (coalesce(v_slot->'platforms','[]'::jsonb) ? p_platform) is false then raise exception 'Platform unavailable'; end if;
     if not exists (
       select 1 from jsonb_array_elements(coalesce(v_slot->'panels','[]'::jsonb)) as p(panel)
-      where coalesce(p.panel->>'platform','iOS') = p_platform and p.panel->>'name' = p_panel_name
+      where (
+        (jsonb_typeof(p.panel) = 'string' and p.panel #>> '{}' = p_panel_name and p_platform = 'iOS')
+        or
+        (jsonb_typeof(p.panel) = 'object' and coalesce(p.panel->>'platform','iOS') = p_platform and p.panel->>'name' = p_panel_name)
+      )
     ) then raise exception 'Panel unavailable'; end if;
     v_pool_key := p_platform || '::' || p_panel_name;
     v_meta := v_title || ' • ' || p_platform || ' • ' || p_panel_name || ' • ' || p_duration;
